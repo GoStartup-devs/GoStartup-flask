@@ -1,0 +1,190 @@
+@startuml
+
+scale 1.75
+
+title
+  Student Matching Platform (Crow's Foot)
+  Fall 2026
+endtitle
+
+hide circle
+skinparam linetype ortho
+
+entity student {
+  student_id <<PK>>
+  --
+  first_name
+  last_name
+  email
+  birth_date
+}
+
+entity student_interest {
+  student_id <<PK, FK>>
+  interest <<PK>>
+}
+
+entity skill {
+  skill_id <<PK>>
+  --
+  skill_name
+  category
+  parent_skill_id <<FK>>
+}
+
+entity project {
+  project_id <<PK>>
+  --
+  title
+  description
+  deadline
+  status
+  project_type
+  creator_id <<FK>>
+  sponsor_id <<FK>>
+}
+
+entity student_project {
+  project_id <<PK, FK>>
+  --
+  course_name
+}
+
+entity startup_project {
+  project_id <<PK, FK>>
+  --
+  company_name
+}
+
+entity team {
+  project_id <<PK, FK>>
+  team_no <<PK>>
+  --
+  team_name
+}
+
+entity notification {
+  student_id <<PK, FK>>
+  notif_no <<PK>>
+  --
+  type
+  content <<NULL unless system>>
+  is_read
+  created_at
+  related_project_id <<FK>>
+}
+
+entity sponsor {
+  sponsor_id <<PK>>
+  --
+  sponsor_type
+}
+
+entity faculty {
+  faculty_id <<PK>>
+  --
+  sponsor_id <<FK>>
+  faculty_name
+  department
+  email
+}
+
+entity organization {
+  org_id <<PK>>
+  --
+  sponsor_id <<FK>>
+  org_name
+  org_type
+}
+
+entity student_skill {
+  student_id <<PK, FK>>
+  skill_id <<PK, FK>>
+  --
+  proficiency
+}
+
+entity project_requirement {
+  project_id <<PK, FK>>
+  skill_id <<PK, FK>>
+  --
+  min_proficiency
+  is_mandatory
+}
+
+entity application {
+  student_id <<PK, FK>>
+  project_id <<PK, FK>>
+  --
+  status
+  applied_on
+}
+
+entity membership {
+  project_id <<PK, FK>>
+  student_id <<PK, FK>>
+  --
+  team_no <<FK>>
+  role
+  joined_at
+}
+
+entity endorsement {
+  faculty_id <<PK, FK>>
+  student_id <<PK, FK>>
+  skill_id <<PK, FK>>
+  --
+  endorsed_on
+}
+
+' interest (multivalued)
+student ||--o{ student_interest
+
+' creates
+student ||--o{ project : creates
+
+' has_skill
+student ||--o{ student_skill
+student_skill }o--|| skill
+
+' needs
+project ||--o{ project_requirement
+project_requirement }o--|| skill
+
+' applies_to
+student ||--o{ application
+application }o--|| project
+
+' has_team
+project ||--o{ team : has_team
+
+' member_of
+student ||--o{ membership
+membership }o--|| team
+
+' receives
+student ||--o{ notification : receives
+
+' matches
+project |o--o{ notification : matches
+
+' sponsors
+sponsor |o--o{ project : sponsors
+
+' is_subskill_of
+skill |o--o{ skill : is_subskill_of
+
+' endorses
+faculty ||--o{ endorsement
+student ||--o{ endorsement
+endorsement }o--|| skill
+
+' project subtypes (d)
+project ||--o| student_project
+project ||--o| startup_project
+
+' sponsor category (U)
+sponsor ||--o| faculty
+sponsor ||--o| organization
+
+@enduml

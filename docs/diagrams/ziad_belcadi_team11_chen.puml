@@ -1,0 +1,146 @@
+@startchen
+
+scale 1.75
+
+title
+  Student Matching Platform (Chen / EER)
+  Fall 2026
+endtitle
+
+entity student {
+  student_id <<key>>
+  student_name {
+    first_name
+    last_name
+  }
+  email
+  birth_date
+  age <<derived>>
+  interest <<multi>>
+}
+
+entity skill {
+  skill_id <<key>>
+  skill_name
+  category
+}
+
+entity project {
+  project_id <<key>>
+  title
+  description
+  deadline
+  status
+  project_type
+  open_slots <<derived>>
+}
+
+entity student_project {
+  course_name
+}
+
+entity startup_project {
+  company_name
+}
+
+entity team <<weak>> {
+  team_no <<key>>
+  team_name
+}
+
+entity notification <<weak>> {
+  notif_no <<key>>
+  type
+  content
+  message <<derived>>
+  is_read
+  created_at
+}
+
+entity sponsor {
+  sponsor_id <<key>>
+  sponsor_type
+}
+
+entity faculty {
+  faculty_id <<key>>
+  faculty_name
+  department
+  email
+}
+
+entity organization {
+  org_id <<key>>
+  org_name
+  org_type
+}
+
+relationship creates {
+}
+student -1- creates
+creates =N= project
+
+relationship has_skill {
+  proficiency
+}
+student -N- has_skill
+has_skill -M- skill
+
+relationship needs {
+  min_proficiency
+  is_mandatory
+}
+project -N- needs
+needs -M- skill
+
+relationship applies_to {
+  status
+  applied_on
+}
+student -N- applies_to
+applies_to -M- project
+
+relationship has_team <<identifying>> {
+}
+team =N= has_team
+has_team -1- project
+
+relationship member_of {
+  role
+  joined_at
+}
+student -N- member_of
+member_of =M= team
+
+relationship receives <<identifying>> {
+}
+notification =N= receives
+receives -1- student
+
+relationship matches {
+}
+project -1- matches
+matches -N- notification
+
+relationship sponsors {
+}
+sponsor -1- sponsors
+sponsors -N- project
+
+relationship is_subskill_of {
+}
+skill -1- is_subskill_of
+is_subskill_of -N- skill
+
+relationship endorses {
+  endorsed_on
+}
+faculty -M- endorses
+student -N- endorses
+skill -P- endorses
+
+project =>= d {student_project, startup_project}
+
+sponsor ->- U {faculty, organization}
+
+@endchen
