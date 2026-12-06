@@ -329,6 +329,7 @@
       }).catch(stop);   // stop silently on any error
     }
 
+    GoStartup.refreshBadge = refresh;   // used by live.js when notifications change
     timer = window.setInterval(refresh, POLL_INTERVAL);
     document.addEventListener("visibilitychange", function () {
       if (!document.hidden) { refresh(); }

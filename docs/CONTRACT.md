@@ -1452,6 +1452,21 @@ The service worker needs a secure context: `http://localhost` / `127.0.0.1` or `
 
 ---
 
+### 8.11 Live updates (final)
+
+| Item | Details |
+|---|---|
+| SQL | `trg_fn_realtime_change()` and one statement-level trigger `trg_realtime_<table>` per table (`AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE`), section 5 of `database/team_11_triggers_and_functions.sql`. Payload on channel `gostartup_changes`: `{"table": "<table>", "op": "<TG_OP>"}`; no row data. |
+| `app/realtime.py` | `hub`: one daemon thread per server process with a dedicated autocommit connection running `LISTEN gostartup_changes`; reconnects with back-off; fans every payload out to one queue per open stream. |
+| `api.events` GET `/api/events` | `text/event-stream`, open to everyone (payloads name a table only). Sends `retry: 3000`, then `event: change` / `data: <payload>` per message and a `: keep-alive` comment every 15 s. `Cache-Control: no-store`, `X-Accel-Buffering: no`. The service worker never handles `/api/*`. |
+| `static/js/live.js` | Loaded on every page after `app.js`. A path-to-tables map decides which changes reload the page (debounced 700 ms). `notification` changes call `GoStartup.refreshBadge()` (exposed by `app.js`). Never reloads during a form submission or while a POST form is being edited or a modal is open: it shows a toast with a Refresh button instead. After a live reload it shows "Updated live: ... changed in the database". Shows `#live-indicator` (`.live-pill`, in `.band-actions`) while the stream is connected. |
+
+The desktop launcher and `run.py` use Werkzeug's threaded server, so each open stream
+uses one thread. That is enough for the prototype; a production deployment would use an
+async server or a message broker.
+
+---
+
 ## 9. PostgreSQL objects (BE-1)
 
 File `database/team_11_triggers_and_functions.sql` (BE-1). It must be **idempotent**

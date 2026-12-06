@@ -70,6 +70,9 @@
       </nav>
 
       <div class="band-actions navbar-right">
+        <span id="live-indicator" class="live-pill is-hidden" title="Live updates">
+          <span class="live-pill__dot" aria-hidden="true"></span>Live
+        </span>
         {% if kind == 'student' %}
         <a class="band-icon-btn notif-bell{% if ep.startswith('notifications.') %} active{% endif %}" href="{{ url_for('notifications.list') }}"{% if ep.startswith('notifications.') %} aria-current="page"{% endif %}>
           {{ ui.icon('bell', 24) }}
@@ -188,6 +191,7 @@
   </nav>
 
   <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/live.js') }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

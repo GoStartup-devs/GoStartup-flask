@@ -93,6 +93,11 @@ def main():
             check("service worker served", status == 200 and "javascript" in ctype, ctype)
             status, ctype, _ = get("/static/manifest.webmanifest")
             check("web app manifest served", status == 200, ctype)
+            with opener.open(url + "api/events", timeout=30) as r:   # live updates stream
+                first = r.readline().decode("utf-8", "replace")
+                check("live-update stream (/api/events) answers",
+                      r.headers.get("Content-Type", "").startswith("text/event-stream")
+                      and first.startswith("retry:"), first)
 
             status, _, body = get("/login")
             token = re.search(r'name="csrf_token" value="([^"]+)"', body)

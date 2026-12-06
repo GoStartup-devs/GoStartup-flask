@@ -8,11 +8,13 @@
  * notifies that student about the open projects they now qualify for.                         *
  * Other triggers keep the notifications in line with applications, team memberships           *
  * and faculty endorsements, and guard the insertion of applications.                          *
+ * Real-time updates: every table announces its changes on the LISTEN/NOTIFY channel           *
+ * 'gostartup_changes', so open GoStartup pages refresh by themselves (section 5).              *
  *                                                                                             *
  * The script is idempotent (CREATE OR REPLACE, DROP TRIGGER IF EXISTS,                        *
  * CREATE INDEX IF NOT EXISTS) and changes no data, so it can be re-run safely.                *
  *                                                                                             *
- * Team 11, last updated: Dec 5, 2026                                                          *
+ * Team 11, last updated: Dec 6, 2026                                                          *
  * Usage: psql -d gostartup -v ON_ERROR_STOP=1 -f team_11_triggers_and_functions.sql -U <user> *
  **********************************************************************************************/
 
@@ -571,6 +573,51 @@ CREATE INDEX IF NOT EXISTS idx_endorsement_student_id_skill_id
 -- skill hierarchy (WITH RECURSIVE on parent_skill_id)
 CREATE INDEX IF NOT EXISTS idx_skill_parent_skill_id
   ON skill (parent_skill_id);
+
+
+-- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+-- 5. Real-time updates (LISTEN / NOTIFY)
+-- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+
+-- Every change to a GoStartup table, whoever makes it (the app, psql, pgAdmin, a
+-- teammate on a shared server), sends a message on the channel 'gostartup_changes':
+--     {"table": "project", "op": "UPDATE"}
+-- The Flask app LISTENs on that channel and streams the messages to the open pages
+-- (Server-Sent Events on /api/events); a page that shows that table refreshes itself.
+-- NOTIFY is transactional: messages are delivered only when the transaction COMMITs
+-- (a ROLLBACK sends nothing), and identical messages of one transaction are merged.
+-- The triggers are statement-level, so a statement that changes 1,000 rows still
+-- sends one message.
+
+CREATE OR REPLACE FUNCTION trg_fn_realtime_change()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  PERFORM pg_notify('gostartup_changes',
+                    json_build_object('table', TG_TABLE_NAME, 'op', TG_OP)::text);
+  RETURN NULL;
+END;
+$$;
+
+-- One trigger per table: trg_realtime_<table>
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['student', 'student_interest', 'skill', 'student_skill',
+                           'sponsor', 'faculty', 'organization', 'project',
+                           'student_project', 'startup_project', 'project_requirement',
+                           'application', 'team', 'membership', 'notification',
+                           'endorsement']
+  LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS %I ON %I', 'trg_realtime_' || t, t);
+    EXECUTE format('CREATE TRIGGER %I AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON %I '
+                   'FOR EACH STATEMENT EXECUTE FUNCTION trg_fn_realtime_change()',
+                   'trg_realtime_' || t, t);
+  END LOOP;
+END;
+$$;
 
 
 COMMIT;

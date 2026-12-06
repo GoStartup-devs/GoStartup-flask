@@ -14,7 +14,7 @@
  */
 "use strict";
 
-var VERSION = "gostartup-v1";
+var VERSION = "gostartup-v2";
 var SHELL_CACHE = VERSION + "-shell";
 var PAGE_CACHE = VERSION + "-pages";
 var OFFLINE_URL = "/offline";
@@ -25,6 +25,7 @@ var SHELL_FILES = [
   "/static/css/projects.css",
   "/static/js/app.js",
   "/static/js/projects.js",
+  "/static/js/live.js",
   "/static/manifest.webmanifest",
   "/static/img/logo.svg",
   "/static/img/logo-light.svg",

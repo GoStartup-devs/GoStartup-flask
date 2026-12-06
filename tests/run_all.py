@@ -15,6 +15,7 @@ rows it creates):
     fe1_routes     FE-1 pages through the real routes
     fe2_render     FE-2 templates with sample contexts
     fe2_routes     FE-2 pages and project workflow through the real routes
+    realtime_check live updates: database change -> NOTIFY -> /api/events stream
 
 At the end it checks that no test rows were left in gostartup_dev.
 """
@@ -28,7 +29,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
 SUITES = ["check_routes", "be1_all", "be2_run_all", "fe1_render", "fe1_routes",
-          "fe2_render", "fe2_routes"]
+          "fe2_render", "fe2_routes", "realtime_check"]
 
 # Naming conventions of the test data (docs/CONTRACT.md section 10)
 LEFTOVER_CHECKS = [

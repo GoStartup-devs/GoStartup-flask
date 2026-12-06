@@ -296,6 +296,18 @@ description, result table and the SQL text, plus the row count of every table.
 and rows.
 *Implemented in:* `insights.index`.
 
+**FR-29 Live updates.**
+When the database changes, whoever changes it (a user of the app, psql, pgAdmin, a teammate
+on a shared server), every open page that shows the changed data refreshes by itself,
+without the user reloading. The unread-notification badge updates at once. A page where the
+user is typing in a form is not reloaded; it offers a Refresh button instead.
+*Acceptance:* a committed `UPDATE` made in psql on a table shown by an open page reaches the
+page within a few seconds; a rolled-back change sends nothing; typed form input is never lost.
+*Implemented in:* triggers `trg_realtime_<table>` and function `trg_fn_realtime_change()`
+(`LISTEN`/`NOTIFY` channel `gostartup_changes`), `app/realtime.py`, `api.events`
+(`GET /api/events`, Server-Sent Events), `static/js/live.js`; tested by
+`tests/realtime_check.py`.
+
 ---
 
 ## 2. Non-functional requirements

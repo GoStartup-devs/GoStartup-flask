@@ -39,6 +39,7 @@ EXPECTED = {
     "notifications.mark_read": ("/notifications/<int:notif_no>/read", {"POST"}),
     "notifications.mark_all_read": ("/notifications/read-all", {"POST"}),
     "api.unread_count": ("/api/notifications/unread-count", {"GET"}),
+    "api.events": ("/api/events", {"GET"}),
     "skills.catalog": ("/skills", {"GET"}),
     "projects.list": ("/projects", {"GET"}),
     "projects.detail": ("/projects/<int:project_id>", {"GET"}),
@@ -67,7 +68,7 @@ TEMPLATES = [
     "applications/mine.html", "insights/index.html", "offline.html",
 ]
 
-STATIC = ["css/style.css", "css/projects.css", "js/app.js", "js/projects.js", "js/sw.js",
+STATIC = ["css/style.css", "css/projects.css", "js/app.js", "js/projects.js", "js/sw.js", "js/live.js",
           "manifest.webmanifest", "img/logo.svg", "img/logo-light.svg",
           "img/icons/icon-192.png", "img/icons/icon-512.png",
           "img/icons/icon-maskable-192.png", "img/icons/icon-maskable-512.png",
@@ -79,7 +80,13 @@ SQL_FUNCTIONS = ["next_notif_no", "project_match_score", "student_qualifies",
 TRIGGERS = ["trg_application_created", "trg_application_guard", "trg_application_status",
             "trg_application_withdrawn", "trg_endorsement_created", "trg_membership_created",
             "trg_membership_removed", "trg_project_reopened", "trg_requirement_match",
-            "trg_student_skill_match"]
+            "trg_student_skill_match"] + [
+            # real-time updates (LISTEN/NOTIFY), one per table
+            "trg_realtime_" + t for t in (
+                "student", "student_interest", "skill", "student_skill", "sponsor", "faculty",
+                "organization", "project", "student_project", "startup_project",
+                "project_requirement", "application", "team", "membership", "notification",
+                "endorsement")]
 
 
 def main():

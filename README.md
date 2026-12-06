@@ -21,7 +21,7 @@ GoStartup comes in three forms, all built from the same code:
 - a **phone app**: it can be installed on a phone's home screen as a Progressive Web App (section 8).
 
 Documents:
-- [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md): numbered requirements FR-1...FR-28 and NFR-1...NFR-12, and the student skill profile schema.
+- [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md): numbered requirements FR-1...FR-29 and NFR-1...NFR-12, and the student skill profile schema.
 - [docs/DESIGN.md](docs/DESIGN.md): the user-interface design specification.
 - [docs/CONTRACT.md](docs/CONTRACT.md): the technical contract (routes, data passed to the templates, SQL objects, conventions).
 - ERD: [Chen notation](docs/diagrams/ziad_belcadi_team11_chen.png) and [Crow's Foot notation](docs/diagrams/ziad_belcadi_team11_crow.png) (PlantUML sources next to them).
@@ -40,11 +40,12 @@ Documents:
 | Applications and teams | Apply, track and withdraw applications; the owner accepts applicants into a team or rejects them, creates teams and removes members | FR-19 to FR-22 |
 | Notifications | Notification center (all or unread), mark as read, live unread badge | FR-23, FR-24 |
 | Dashboards and reports | Student and faculty dashboards, landing page, Insights page with the 10 aggregation queries Q11-Q20 and their SQL | FR-25 to FR-28 |
+| **Live updates** | When anything changes the database (another user, psql, pgAdmin), every open page that shows that data refreshes by itself within a second; the unread badge updates at once; a "Live" pill shows the connection | FR-29 |
 | Installable app | Web app manifest, service worker, offline page, home-screen icons | NFR-7, NFR-8 |
 
 ## 2. Technology
 
-- **PostgreSQL 18**: schema, constraints, a view (`notification_message`), 5 matching functions (SQL and PL/pgSQL), 10 triggers with their trigger functions, and 12 indexes.
+- **PostgreSQL 18**: schema, constraints, a view (`notification_message`), 5 matching functions (SQL and PL/pgSQL), 26 triggers (10 for matching and notifications, 16 for live updates with `LISTEN`/`NOTIFY`) with their trigger functions, and 12 indexes.
 - **Python 3.11 + Flask 3**: blueprints, server-rendered **Jinja2** templates.
 - **psycopg 3** with **raw parameterized SQL** (`%s` placeholders). There is no ORM.
 - Hand-written CSS and small vanilla JavaScript: no CDN, no build step, no external fonts.
@@ -61,8 +62,9 @@ Documents:
                projects | applications | insights | pwa
    app/security.py  sessions, role decorators, CSRF
    app/db.py        one psycopg connection per request, dict rows, transactions
-   |  raw SQL with %s parameters
-   v
+   app/realtime.py  one LISTEN connection -> /api/events stream -> static/js/live.js
+   |  raw SQL with %s parameters             ^ NOTIFY gostartup_changes
+   v                                         |
  PostgreSQL 18
    tables (student, skill, student_skill, project, project_requirement, application,
            team, membership, notification, endorsement, ...)
@@ -71,18 +73,22 @@ Documents:
               notify_student_matches, next_notif_no
    triggers   trg_requirement_match (deferred to COMMIT), trg_project_reopened,
               trg_student_skill_match, trg_application_guard/created/status/withdrawn,
-              trg_membership_created/removed, trg_endorsement_created
+              trg_membership_created/removed, trg_endorsement_created,
+              trg_realtime_<table> (one per table: NOTIFY on every committed change)
 ```
 
 ## 3. Repository layout
 
 ```
 gostartup/
-  setup.cmd, setup.ps1    one-step setup of the source version on a new PC (section 4.2)
-  build_exe.ps1           builds dist\GoStartup.exe (section 4.1)
+  setup.cmd, setup.ps1    one-step setup of the source version on Windows (section 4.2)
+  setup.sh                the same for macOS and Linux
+  build_exe.ps1           builds dist\GoStartup.exe on Windows (section 4.1)
+  build_app.sh            builds and packs the desktop app on macOS / Linux
+  .github/workflows/      build.yml: builds and tests the desktop app on all systems
   requirements-build.txt  build-only packages (PyInstaller, Pillow)
   desktop/                code of GoStartup.exe: launcher.py (server + window), firstrun.py (setup)
-  packaging/              PyInstaller recipe (gostartup.spec)
+  packaging/              PyInstaller recipe (gostartup.spec), macOS starter (GoStartup.command)
   run.py                  development server (python run.py)
   config.py               settings read from .env
   requirements.txt        Flask, psycopg[binary], python-dotenv
@@ -106,63 +112,106 @@ gostartup/
   tests/                  test suites (run_all.py runs all of them)
 ```
 
-## 4. Setup (Windows PowerShell)
+## 4. Setup (Windows, macOS, Linux)
 
-Requirements: Python 3.11 or newer (3.10 works), and PostgreSQL 18 (other recent versions
-should work) with its default `postgres` user or any user allowed to create databases.
+Requirements: Python 3.10 or newer and PostgreSQL 14 or newer (the team uses Python 3.11 and
+PostgreSQL 18), with a PostgreSQL user that is allowed to create databases. The setup tools
+below check this and, with your permission, install what is missing.
 
-Every PC gets its **own** copy of the database with the same sample data, so the demo
+Every computer gets its **own** copy of the database with the same sample data, so the demo
 accounts work everywhere. The app finds the database through its local settings file only,
 and nothing in the code is tied to one computer.
 
-| You want to... | Use |
-|---|---|
-| just run GoStartup | **4.1 `GoStartup.exe`**: one file, no Python needed |
-| work on the code or run the tests | **4.2 `setup.cmd`** in a clone of the repository |
-| control every step yourself | **4.3 manual setup** |
+| You want to... | Windows | macOS / Linux |
+|---|---|---|
+| just run GoStartup (4.1) | `GoStartup.exe` | `GoStartup` (zip / tar.gz) |
+| work on the code or run the tests (4.2) | `setup.cmd` | `./setup.sh` |
+| control every step yourself (4.3) | manual setup | manual setup |
 
-### 4.1 Desktop app: GoStartup.exe (easiest)
+### 4.1 Desktop app (easiest): no Python needed
 
-Get `GoStartup.exe` from the repository's **Releases** page, or build it yourself (below).
-Then double-click it.
+Download the file for your system from the repository's **Releases** page:
 
-- **First start:** a short setup runs in the console window.
-  - If PostgreSQL is not installed, it explains what it would install (PostgreSQL 18:
-    about 400 MB, administrator rights, license) and installs it through winget **only if
-    you agree**. You choose the password of the `postgres` account.
-  - It asks for your PostgreSQL user and password, then creates the `gostartup`
-    database with the sample data and triggers. It does not need `psql`.
+| System | File | How to start it |
+|---|---|---|
+| Windows 10/11 | `GoStartup.exe` | double-click it. The first time, SmartScreen may say "Windows protected your PC": click **More info → Run anyway**. |
+| macOS, Apple Silicon (M1 or newer) | `GoStartup-macOS-AppleSilicon.zip` | unzip it and double-click **GoStartup.command**. The app is not signed by Apple, so the first time macOS blocks it: on macOS 14 or older, right-click → **Open** → **Open**; on macOS 15 or newer, try once, then **System Settings → Privacy & Security → Open Anyway**. |
+| macOS, Intel | `GoStartup-macOS-Intel.zip` | the same as Apple Silicon |
+| Linux (x64: Ubuntu 22.04+, Debian 12+, Fedora 36+, ...) | `GoStartup-Linux-x64.tar.gz` | `tar xzf GoStartup-Linux-x64.tar.gz`, then `./GoStartup/GoStartup` in a terminal |
+
+- **First start:** a short setup runs in the console or terminal window.
+  - If PostgreSQL is not installed, it explains what it would install and installs it
+    **only if you agree**:
+    - Windows: PostgreSQL 18 through winget (about 400 MB, administrator approval). You choose
+      the password of the `postgres` account.
+    - macOS: `postgresql@18` through Homebrew. Your Mac account becomes its administrator, with
+      no password needed. Without Homebrew, it points you to Postgres.app.
+    - Linux: your distribution's `postgresql` package through apt-get or dnf (sudo asks for your
+      password). It then creates a PostgreSQL role named after your account, so you sign in
+      through the local socket without a password.
+  - It asks for your PostgreSQL user and password (on macOS/Linux the default is your account
+    name with no password), then creates the `gostartup` database with the sample data and
+    triggers. It does not need `psql`.
   - If a `gostartup` database already exists, it keeps it. It asks before adding the
     triggers it needs, and it never deletes data unless you ask for `--reset-database`.
-  - It saves the settings in `%APPDATA%\GoStartup\settings.env`.
-- **Every start:** GoStartup opens in its own app window. **Closing that window stops
-  GoStartup.** The console window shows the address and status.
+  - It saves the settings in `%APPDATA%\GoStartup\settings.env` (Windows),
+    `~/Library/Application Support/GoStartup/settings.env` (macOS) or
+    `~/.config/gostartup/settings.env` (Linux).
+- **Every start:** GoStartup opens in its own app window, using Edge, Chrome, Chromium or Brave
+  in app mode. Without one of these, it opens in your normal browser. **Closing the window
+  stops GoStartup** (on macOS, quit it with Cmd+Q).
 
-| Command | Effect |
+| Option (`GoStartup.exe` on Windows, `./GoStartup` on macOS/Linux) | Effect |
 |---|---|
-| `GoStartup.exe` | app window (Microsoft Edge app mode; Chrome if Edge is missing) |
-| `GoStartup.exe --browser` | open in your normal web browser instead; press Enter in the console to quit |
-| `GoStartup.exe --lan` | also let phones on the same Wi-Fi open it and install it (section 8) |
-| `GoStartup.exe --setup` | run the first-time setup again (other PostgreSQL user, password or port) |
-| `GoStartup.exe --reset-database` | re-create the database with fresh sample data (asks first) |
-| `GoStartup.exe --port 5050` | first port to try (default 5000; it moves to the next free one) |
+| *(none)* | app window |
+| `--browser` | open in your normal web browser instead; press Enter in the console to quit |
+| `--lan` | also let phones on the same Wi-Fi open it and install it (section 8) |
+| `--setup` | run the first-time setup again (other PostgreSQL user, password or port) |
+| `--reset-database` | re-create the database with fresh sample data (asks first) |
+| `--port 5050` | first port to try (default 5000; it moves to the next free one) |
+| `--settings FILE` | use another settings file |
 
-Python is not needed: it is inside the exe. Only the PostgreSQL server is needed, and the
-setup installs it with your permission. The exe is not code-signed, so the first time
-Windows SmartScreen may say "Windows protected your PC": click **More info → Run anyway**.
+Python is not needed: it is inside the app. Only the PostgreSQL server is needed, and the
+setup installs it with your permission.
 
-**Build it** (in a clone, after `setup.cmd` made `.venv`):
+**Build it yourself.** PyInstaller only builds for the system it runs on:
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\build_exe.ps1
-```
+- Windows, in a clone after `setup.cmd`: `powershell -ExecutionPolicy Bypass -File .\build_exe.ps1`
+  → `dist\GoStartup.exe`, about 14 MB.
+- macOS or Linux, after `./setup.sh`: `./build_app.sh` → `dist/GoStartup` plus the shareable
+  `dist/GoStartup-macOS-<chip>.zip` or `dist/GoStartup-Linux-x64.tar.gz`.
+- All systems at once: the GitHub Actions workflow
+  [`.github/workflows/build.yml`](.github/workflows/build.yml) builds on GitHub's Windows,
+  Linux and macOS (Apple Silicon and Intel) machines. On each one it first runs the
+  one-step setup and the 8 test suites on a fresh PostgreSQL, then builds the app and
+  smoke-tests the result (`tests/smoke_desktop.py`: it creates the database, loads pages,
+  signs in, and stops).
+  - Start it from the **Actions** tab (**Run workflow**): the files appear as build
+    artifacts.
+  - Or **publish a release**: the four files are attached to it automatically.
 
-This writes `dist\GoStartup.exe` (about 14 MB). `build/` and `dist/` are not committed:
-share the exe as a file or attach it to a GitHub Release. From the source code, the same
-launcher runs with `.\.venv\Scripts\python.exe -m desktop.launcher` (it uses the repo's
-`.env`).
+`build/` and `dist/` are not committed. From the source code, the same launcher runs with
+`python -m desktop.launcher`, using the repo's `.env`.
 
 ### 4.2 Source version: one-step setup (for development)
+
+**macOS / Linux:**
+
+```bash
+git clone https://github.com/GoStartup-devs/GoStartup-flask.git gostartup
+cd gostartup
+./setup.sh
+```
+
+`setup.sh` follows the same steps as the Windows script below, and asks the same
+**"Install them now? [y/N]"** question before it installs anything: Homebrew on macOS,
+apt-get or dnf on Linux. On Linux it signs you in through the local socket with a role named
+after your account, so no PostgreSQL password is needed. Its options are written in lowercase
+with dashes: `--pg-user`, `--pg-host`, `--pg-port`, `--db-name`, `--force`, `--install-missing`,
+`--check-only`, `--skip-python`, `--skip-database`, `--no-dev-copy` (`./setup.sh --help`).
+Then start the app with `.venv/bin/python run.py`.
+
+**Windows:**
 
 ```powershell
 git clone https://github.com/GoStartup-devs/GoStartup-flask.git gostartup
@@ -306,6 +355,31 @@ It shows a student profile, creates a project with requirements, fires the defer
 next to `student_qualifies()`, applies, accepts, raises a skill, and finally proves that
 nothing was kept.
 
+### 6.1 Live updates (LISTEN / NOTIFY)
+
+Every table has a statement-level trigger `trg_realtime_<table>`. Each committed `INSERT`,
+`UPDATE`, `DELETE` or `TRUNCATE` sends a message on the channel `gostartup_changes`, for
+example `{"table": "project", "op": "UPDATE"}`.
+- NOTIFY is transactional: a rolled-back change sends nothing, and one statement that
+  changes 1,000 rows sends one message.
+- The app keeps one `LISTEN` connection (`app/realtime.py`) and streams the messages to every
+  open page through Server-Sent Events (`GET /api/events`).
+- `static/js/live.js` refreshes the page when a table it shows has changed, and refreshes the
+  unread badge when `notification` changes.
+- While you are typing in a form, it does not reload. It shows "This page changed in the
+  database" with a **Refresh** button instead.
+
+To try it, open a project page in GoStartup, then change it from psql or pgAdmin:
+
+```sql
+UPDATE project SET title = 'CarbonMate AI (renamed in psql)' WHERE project_id = 3;
+```
+
+The open page shows the new title about a second later, with the message "Updated live:
+projects changed in the database". To watch the raw messages in psql, run
+`LISTEN gostartup_changes;`, then any query. On several computers, the updates are shared
+only through a shared database (section 4.2).
+
 ## 7. Tests
 
 The suites use a **copy** of the database named `gostartup_dev`, never `gostartup`. Each suite
@@ -326,7 +400,12 @@ $env:DB_NAME = "gostartup_dev"
 - `fe1_render` and `fe2_render`: every template rendered with sample data;
 - `fe1_routes` and `fe2_routes`: the pages through the real routes.
 
-At the end it checks that no test rows are left.
+At the end it checks that no test rows are left. On macOS/Linux use `.venv/bin/python`
+instead of `.venv\Scripts\python.exe`.
+
+`tests/smoke_desktop.py` tests the desktop app: `python tests/smoke_desktop.py source`, or
+give it the path of a built app. It uses a throwaway database `gostartup_smoke` and the
+server named by `PGHOST`, `PGPORT`, `PGUSER` and `PGPASSWORD`.
 
 ## 8. Installing on a phone (PWA)
 
@@ -363,5 +442,5 @@ packaged for the stores without rewriting the interface:
 - Projects have no creation date, so "newest" means the highest `project_id`. Notifications store a date only.
 - Matching uses the exact skill only: the skill hierarchy (React under JavaScript) and endorsements are displayed but do not change the score.
 - The development server (`run.py`) is not meant for production. Use a WSGI server and HTTPS for a real deployment.
-- `GoStartup.exe` is Windows-only and not code-signed, so SmartScreen warns the first time. Each PC runs its own server and database; several people share data only through a shared database (section 4.2).
+- The desktop app is not code-signed, so Windows SmartScreen and macOS Gatekeeper warn the first time (section 4.1). The Linux build needs glibc 2.35 or newer and an x64 processor. Each PC runs its own server and database; several people share data only through a shared database (section 4.2).
 - The sample data was generated and then checked by the team (see the header of the setup script).

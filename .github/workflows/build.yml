@@ -3,7 +3,7 @@
 # Builds and tests the GoStartup desktop app on Windows, Linux and macOS
 # (Apple Silicon and Intel), because PyInstaller only builds for the system it
 # runs on. Each job, on a clean machine with a fresh PostgreSQL:
-#   1. runs the one-step setup (setup.ps1 / setup.sh) and the 7 test suites,
+#   1. runs the one-step setup (setup.ps1 / setup.sh) and the 8 test suites,
 #   2. builds the app and smoke-tests the built package (tests/smoke_desktop.py),
 #   3. uploads it as a build artifact, and attaches it to the release when the
 #      workflow was started by publishing a release.
@@ -33,10 +33,6 @@ jobs:
           - { os: macos-latest, label: macOS-AppleSilicon }
           - { os: macos-15-intel, label: macOS-Intel }
     env:
-      PGHOST: localhost
-      PGPORT: "5432"
-      PGUSER: postgres
-      PGPASSWORD: postgres
       PYTHONIOENCODING: utf-8
 
     steps:
@@ -46,7 +42,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Start PostgreSQL
+      # Windows and Linux: a fresh PostgreSQL server with user postgres / password postgres.
+      # (The action empties PGUSER/PGPASSWORD for later steps, so they are set again below.)
+      - name: Start PostgreSQL (Windows, Linux)
+        if: runner.os != 'macOS'
         uses: ikalnytskyi/action-setup-postgres@v6
         with:
           username: postgres
@@ -57,11 +56,19 @@ jobs:
       - name: One-step setup (Windows, setup.ps1)
         if: runner.os == 'Windows'
         shell: powershell
-        run: .\setup.ps1 -PgUser postgres -Force
+        run: |
+          $env:PGPASSWORD = "postgres"
+          .\setup.ps1 -PgUser postgres -Force
 
-      - name: One-step setup (macOS / Linux, setup.sh)
-        if: runner.os != 'Windows'
-        run: ./setup.sh --pg-host localhost --pg-user postgres --force
+      - name: One-step setup (Linux, setup.sh)
+        if: runner.os == 'Linux'
+        run: PGPASSWORD=postgres ./setup.sh --pg-host localhost --pg-user postgres --force
+
+      # macOS images have no PostgreSQL: setup.sh installs PostgreSQL 18 with Homebrew,
+      # exactly as on a teammate's Mac (the account becomes its administrator, no password).
+      - name: One-step setup (macOS, setup.sh installs PostgreSQL with Homebrew)
+        if: runner.os == 'macOS'
+        run: ./setup.sh --pg-host localhost --pg-user "$(id -un)" --force --install-missing
 
       - name: Test suites
         shell: bash
@@ -81,6 +88,9 @@ jobs:
       - name: Smoke test the built app
         shell: bash
         run: |
+          export PGHOST=localhost PGPORT=5432
+          if [ "$RUNNER_OS" = "macOS" ]; then export PGUSER="$(id -un)" PGPASSWORD=""
+          else export PGUSER=postgres PGPASSWORD=postgres; fi
           if [ -x .venv/bin/python ]; then PY=.venv/bin/python; else PY=.venv/Scripts/python.exe; fi
           if [ "$RUNNER_OS" = "Windows" ]; then APP=dist/GoStartup.exe; else APP=dist/GoStartup; fi
           "$PY" tests/smoke_desktop.py "$APP"

@@ -29,7 +29,7 @@ from psycopg import sql
 DB_NAME = "gostartup"
 SETUP_SQL = "ziad_belcadi_team_11_database_setup.sql"
 TRIGGERS_SQL = "team_11_triggers_and_functions.sql"
-EXPECTED_TRIGGERS = 10
+EXPECTED_TRIGGERS = 26    # 10 matching/notification triggers + 16 real-time (LISTEN/NOTIFY)
 
 if sys.platform.startswith("win"):
     PLATFORM = "windows"
@@ -413,11 +413,11 @@ def prepare_database(settings, reset=False):
                 students = conn.execute("SELECT count(*) FROM student").fetchone()[0]
             say("Database ready: %d students, %d triggers." % (students, trigger_count(settings)))
         elif trigger_count(settings) < EXPECTED_TRIGGERS:
-            say("The '%s' database does not have GoStartup's matching functions and" % settings["DB_NAME"])
-            say("triggers yet. Installing them adds functions, triggers and indexes;")
-            say("it does not change the data already in the database.")
+            say("The '%s' database is missing some of GoStartup's functions and triggers" % settings["DB_NAME"])
+            say("(matching notifications and live updates). Installing them adds functions,")
+            say("triggers and indexes; it does not change the data already in the database.")
             if not ask_yes_no("Install them now?"):
-                say("GoStartup needs them to run (they compute matches and notifications).")
+                say("GoStartup needs them to run (they compute matches, notifications and live updates).")
                 return False
             install_triggers(settings)
             say("Installed: %d triggers." % trigger_count(settings))

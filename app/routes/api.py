@@ -1,10 +1,12 @@
-"""api blueprint: small JSON endpoints used by static/js/app.js.
+"""api blueprint: small JSON endpoints used by static/js/app.js, and the
+real-time event stream used by static/js/live.js.
 
-Owner: BE-1. Contract: docs/CONTRACT.md section 8.4.4.
+Owner: BE-1. Contract: docs/CONTRACT.md sections 8.4.4 and 8.11.
 """
-from flask import Blueprint, jsonify
+from flask import Blueprint, Response, current_app, jsonify
 
-from app.db import query_value
+from app import realtime
+from app.db import conninfo, query_value
 from app.security import current_student_id
 
 bp = Blueprint("api", __name__)
@@ -22,4 +24,22 @@ def unread_count():
                              (student_id,), default=0)
     response = jsonify({"unread": int(unread)})
     response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@bp.route("/api/events")
+def events():
+    """GET /api/events -> Server-Sent Events stream of database changes.
+
+    Each message is one PostgreSQL NOTIFY from the trg_realtime_<table> triggers:
+        event: change
+        data: {"table": "project", "op": "UPDATE"}
+    The messages name a table and an operation only (no row data), so the stream
+    is open to every visitor. Contract 8.11.
+    """
+    realtime.hub.start(conninfo(current_app.config))
+    stream = realtime.hub.subscribe()
+    response = Response(realtime.event_stream(stream), mimetype="text/event-stream")
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Accel-Buffering"] = "no"     # no buffering behind a proxy
     return response
