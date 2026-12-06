@@ -166,6 +166,23 @@ def main():
     if not ok:
         problems.append("manifest missing or invalid")
 
+    # Install option: offered in browsers and on phones, never in the desktop app
+    # (desktop/launcher.py opens its window on "/?client=desktop", see app/__init__.py).
+    web = app.test_client().get("/projects").get_data(as_text=True)
+    desktop = app.test_client()
+    first = desktop.get("/projects?client=desktop&status=open")
+    cookie = first.headers.get("Set-Cookie", "")
+    page = desktop.get("/projects").get_data(as_text=True)
+    print(f"  GET /projects?client=desktop -> {first.status_code} {first.headers.get('Location')} "
+          f"cookie={'gostartup_client=desktop' in cookie}")
+    if not (first.status_code == 302 and first.headers.get("Location", "").endswith("/projects?status=open")
+            and "gostartup_client=desktop" in cookie):
+        problems.append("desktop marker not remembered or not redirected to the clean address")
+    if 'rel="manifest"' not in web or "data-install-app" not in web:
+        problems.append("browser pages must keep the manifest and the install item")
+    if 'rel="manifest"' in page or "data-install-app" in page or 'data-client="desktop"' not in page:
+        problems.append("desktop-app pages must not offer to install the app")
+
     print()
     if problems:
         print("PROBLEMS:")

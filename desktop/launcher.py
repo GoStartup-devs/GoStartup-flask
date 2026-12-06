@@ -200,6 +200,8 @@ def main(argv=None):
     host = "0.0.0.0" if args.lan else "127.0.0.1"
     server, port = start_server(app, host, args.port)
     url = "http://127.0.0.1:%d/" % port
+    # Marks this browser as the desktop app: no "Install the app" offer (see app/__init__.py)
+    open_url = url + "?client=desktop"
     print()
     print("GoStartup is running at %s" % url)
     if args.lan:
@@ -212,7 +214,7 @@ def main(argv=None):
         if browser:
             profile = os.path.join(user_folder("data"), "window")
             started = time.time()
-            window = subprocess.Popen([browser, "--app=" + url, "--user-data-dir=" + profile,
+            window = subprocess.Popen([browser, "--app=" + open_url, "--user-data-dir=" + profile,
                                        "--no-first-run", "--no-default-browser-check",
                                        "--window-size=1280,860"],
                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -226,7 +228,7 @@ def main(argv=None):
                 # Another GoStartup window already owned the profile and took the request
                 wait_for_enter("GoStartup opened in the existing window. Press Enter here to quit.")
         else:
-            webbrowser.open(url)
+            webbrowser.open(open_url)
             wait_for_enter("GoStartup opened in your web browser. Press Enter here to quit.")
     except KeyboardInterrupt:
         pass

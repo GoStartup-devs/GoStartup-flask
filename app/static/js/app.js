@@ -372,6 +372,9 @@
 
   window.addEventListener("beforeinstallprompt", function (event) {
     event.preventDefault();          // show our own "Install the app" item instead
+    if (document.documentElement.getAttribute("data-client") === "desktop") {
+      return;                        // the desktop app is already installed: never offer it
+    }
     installPrompt = event;
     showInstallButtons(true);
   });

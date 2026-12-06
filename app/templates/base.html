@@ -15,7 +15,7 @@
 {% set kind = current_user.kind if current_user else 'visitor' %}
 {% set unread = unread_count or 0 %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en"{% if desktop_client %} data-client="desktop"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -30,7 +30,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="gostartup-sw" content="{{ url_for('pwa.service_worker') }}">
   <title>{% block title %}GoStartup{% endblock %} | GoStartup</title>
+  {#- No manifest in the desktop app: it is already installed, so the browser must not offer to install it -#}
+  {% if not desktop_client %}
   <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+  {% endif %}
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/logo.svg') }}">
   <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='img/icons/icon-192.png') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/icons/apple-touch-icon.png') }}">
@@ -131,8 +134,10 @@
         {{ drawer_link(url_for('auth.register'), 'Create account', 'plus', ep == 'auth.register') }}
         {% endif %}
       </ul>
-      {#- Shown by app.js only when the browser offers to install the app -#}
+      {#- Shown by app.js only when the browser offers to install the app (never in the desktop app) -#}
+      {% if not desktop_client %}
       <button type="button" class="menu-list__item install-app" data-install-app hidden><span class="menu-list__icon">{{ ui.icon('plus', 24) }}</span><span class="menu-list__label">Install the app</span></button>
+      {% endif %}
       {% if current_user %}
       <div class="nav-drawer__sep" role="separator"></div>
       <form method="post" action="{{ url_for('auth.logout') }}">

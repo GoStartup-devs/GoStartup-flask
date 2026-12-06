@@ -5,7 +5,9 @@ CSC 3326 Database Systems, Fall 2026, Team 11.
 import mimetypes
 from datetime import date
 
-from flask import Flask, g, render_template
+from urllib.parse import urlencode
+
+from flask import Flask, g, redirect, render_template, request
 from werkzeug.exceptions import HTTPException
 
 from config import Config
@@ -45,11 +47,28 @@ def create_app(test_config=None):
     return app
 
 
+# The GoStartup desktop app (desktop/launcher.py) opens its window on "/?client=desktop".
+# That browser is then remembered as a desktop-app client: its pages leave out the web-app
+# manifest and the "Install the app" item, because the desktop app is already installed
+# (an app installed from it would point at a server that only runs while the exe runs).
+# Browsers and phones that open GoStartup directly keep the install option.
+DESKTOP_COOKIE = "gostartup_client"
+DESKTOP_COOKIE_AGE = 10 * 365 * 24 * 3600
+
+
 def _register_request_hooks(app):
     from app.security import load_current_user, validate_csrf
 
     @app.before_request
     def _before_request():
+        if request.method == "GET" and request.args.get("client") == "desktop":
+            args = request.args.to_dict(flat=False)
+            args.pop("client")
+            response = redirect(request.path + ("?" + urlencode(args, doseq=True) if args else ""))
+            response.set_cookie(DESKTOP_COOKIE, "desktop", max_age=DESKTOP_COOKIE_AGE,
+                                httponly=True, samesite="Lax")
+            return response
+        g.desktop_client = request.cookies.get(DESKTOP_COOKIE) == "desktop"
         load_current_user()
         validate_csrf()
 
@@ -95,6 +114,7 @@ def _register_template_helpers(app):
     def _inject_globals():
         return {
             "current_user": g.get("user"),
+            "desktop_client": g.get("desktop_client", False),
             "unread_count": _unread_count(),
             "today": date.today(),
         }
