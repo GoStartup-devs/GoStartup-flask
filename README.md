@@ -15,8 +15,10 @@ finds every student whose skill profile satisfies the project's requirements and
 notification. It also works in the other direction: when a student adds a skill, PostgreSQL
 notifies them about the open projects they now qualify for.
 
-GoStartup runs in any browser, and it can also be **installed on a phone like an app**
-(Progressive Web App).
+GoStartup comes in three forms, all built from the same code:
+- a **Windows desktop app**, `GoStartup.exe`: double-click it and it opens in its own window (section 4.1);
+- a **web app** that runs in any browser (section 4.2);
+- a **phone app**: it can be installed on a phone's home screen as a Progressive Web App (section 8).
 
 Documents:
 - [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md): numbered requirements FR-1...FR-28 and NFR-1...NFR-12, and the student skill profile schema.
@@ -47,6 +49,7 @@ Documents:
 - **psycopg 3** with **raw parameterized SQL** (`%s` placeholders). There is no ORM.
 - Hand-written CSS and small vanilla JavaScript: no CDN, no build step, no external fonts.
 - **PWA**: `manifest.webmanifest`, a service worker (`/sw.js`) and an offline page.
+- **Desktop app**: `GoStartup.exe`, built with PyInstaller. It bundles Python, Flask, psycopg (with libpq) and the app, and shows GoStartup in a Microsoft Edge app-mode window (Edge is part of Windows 10/11).
 
 ```
  Browser / installed PWA (phone or desktop)
@@ -75,7 +78,11 @@ Documents:
 
 ```
 gostartup/
-  setup.cmd, setup.ps1    one-step setup on a new PC (section 4.1)
+  setup.cmd, setup.ps1    one-step setup of the source version on a new PC (section 4.2)
+  build_exe.ps1           builds dist\GoStartup.exe (section 4.1)
+  requirements-build.txt  build-only packages (PyInstaller, Pillow)
+  desktop/                code of GoStartup.exe: launcher.py (server + window), firstrun.py (setup)
+  packaging/              PyInstaller recipe (gostartup.spec)
   run.py                  development server (python run.py)
   config.py               settings read from .env
   requirements.txt        Flask, psycopg[binary], python-dotenv
@@ -105,10 +112,57 @@ Requirements: Python 3.11 or newer (3.10 works), and PostgreSQL 18 (other recent
 should work) with its default `postgres` user or any user allowed to create databases.
 
 Every PC gets its **own** copy of the database with the same sample data, so the demo
-accounts work everywhere. The app finds the database through the local `.env` file only,
+accounts work everywhere. The app finds the database through its local settings file only,
 and nothing in the code is tied to one computer.
 
-### 4.1 One-step setup (recommended)
+| You want to... | Use |
+|---|---|
+| just run GoStartup | **4.1 `GoStartup.exe`**: one file, no Python needed |
+| work on the code or run the tests | **4.2 `setup.cmd`** in a clone of the repository |
+| control every step yourself | **4.3 manual setup** |
+
+### 4.1 Desktop app: GoStartup.exe (easiest)
+
+Get `GoStartup.exe` from the repository's **Releases** page, or build it yourself (below).
+Then double-click it.
+
+- **First start:** a short setup runs in the console window.
+  - If PostgreSQL is not installed, it explains what it would install (PostgreSQL 18:
+    about 400 MB, administrator rights, license) and installs it through winget **only if
+    you agree**. You choose the password of the `postgres` account.
+  - It asks for your PostgreSQL user and password, then creates the `gostartup`
+    database with the sample data and triggers. It does not need `psql`.
+  - If a `gostartup` database already exists, it keeps it. It asks before adding the
+    triggers it needs, and it never deletes data unless you ask for `--reset-database`.
+  - It saves the settings in `%APPDATA%\GoStartup\settings.env`.
+- **Every start:** GoStartup opens in its own app window. **Closing that window stops
+  GoStartup.** The console window shows the address and status.
+
+| Command | Effect |
+|---|---|
+| `GoStartup.exe` | app window (Microsoft Edge app mode; Chrome if Edge is missing) |
+| `GoStartup.exe --browser` | open in your normal web browser instead; press Enter in the console to quit |
+| `GoStartup.exe --lan` | also let phones on the same Wi-Fi open it and install it (section 8) |
+| `GoStartup.exe --setup` | run the first-time setup again (other PostgreSQL user, password or port) |
+| `GoStartup.exe --reset-database` | re-create the database with fresh sample data (asks first) |
+| `GoStartup.exe --port 5050` | first port to try (default 5000; it moves to the next free one) |
+
+Python is not needed: it is inside the exe. Only the PostgreSQL server is needed, and the
+setup installs it with your permission. The exe is not code-signed, so the first time
+Windows SmartScreen may say "Windows protected your PC": click **More info → Run anyway**.
+
+**Build it** (in a clone, after `setup.cmd` made `.venv`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build_exe.ps1
+```
+
+This writes `dist\GoStartup.exe` (about 14 MB). `build/` and `dist/` are not committed:
+share the exe as a file or attach it to a GitHub Release. From the source code, the same
+launcher runs with `.\.venv\Scripts\python.exe -m desktop.launcher` (it uses the repo's
+`.env`).
+
+### 4.2 Source version: one-step setup (for development)
 
 ```powershell
 git clone https://github.com/GoStartup-devs/GoStartup-flask.git gostartup
@@ -118,12 +172,21 @@ cd gostartup
 
 You can also double-click `setup.cmd` in File Explorer. It runs `setup.ps1`, which:
 
-1. creates `.venv` and installs `requirements.txt`;
-2. asks for your PostgreSQL user (Enter = `postgres`) and password, and tests the connection;
-3. creates the `gostartup` database from `database\ziad_belcadi_team_11_database_setup.sql`
+1. checks for **Python 3.10+** and **PostgreSQL**. If one is missing, it lists exactly what it
+   would install and asks **"Install them now? [y/N]"**:
+   - Python 3.13: about 30 MB, for your Windows user only, no administrator rights;
+   - PostgreSQL 18: about 400 MB, a Windows service, needs administrator approval. You
+     choose its `postgres` password.
+
+   Both come from their official publishers through winget, and installing them means you
+   accept their licenses. Nothing is installed if you answer no; it shows the download links
+   instead. `-CheckOnly` only reports what is installed.
+2. creates `.venv` and installs `requirements.txt`;
+3. asks for your PostgreSQL user (Enter = `postgres`) and password, and tests the connection;
+4. creates the `gostartup` database from `database\ziad_belcadi_team_11_database_setup.sql`
    and installs `database\team_11_triggers_and_functions.sql`;
-4. creates `gostartup_dev`, the copy used by the test suites;
-5. writes your `.env` with a random `SECRET_KEY`, then checks that the app can connect.
+5. creates `gostartup_dev`, the copy used by the test suites;
+6. writes your `.env` with a random `SECRET_KEY`, then checks that the app can connect.
 
 It asks before it replaces an existing database or `.env`, so it is safe to run again.
 After it prints "GoStartup is ready", start the app with
@@ -136,7 +199,9 @@ After it prints "GoStartup is ready", start the app with
 | `-DbName name` | another database name (the test copy becomes `name_dev`) |
 | `-Psql "C:\...\psql.exe"`, `-Python "C:\...\python.exe"` | programs that are not on the PATH |
 | `-SkipPython`, `-SkipDatabase`, `-NoDevCopy` | skip a part |
-| `-Force` | answer "yes" to every question (re-creates the databases and `.env`) |
+| `-Force` | answer "yes" to re-creating the databases and `.env` (never installs programs) |
+| `-InstallMissing` | install a missing Python/PostgreSQL without asking (for scripted setups) |
+| `-CheckOnly` | only report whether Python and PostgreSQL are installed |
 
 For example, from PowerShell: `powershell -ExecutionPolicy Bypass -File .\setup.ps1 -PgUser postgres`.
 If `$env:PGPASSWORD` is already set, the script uses it instead of asking.
@@ -148,7 +213,7 @@ teammate's PC on the same network (that PC must allow remote connections in
 not allow `DROP DATABASE`, so there you load only the `CREATE TABLE`/`INSERT` part of the setup
 script, then the triggers script.
 
-### 4.2 Manual setup
+### 4.3 Manual setup
 
 ```powershell
 # 1. Python environment
@@ -265,7 +330,8 @@ At the end it checks that no test rows are left.
 
 ## 8. Installing on a phone (PWA)
 
-1. Start the server with `python run.py --lan` and open the printed address on the phone (same Wi-Fi).
+1. On the PC, start GoStartup for the network: `GoStartup.exe --lan` (desktop app) or
+   `python run.py --lan` (source version). Open the printed address on the phone (same Wi-Fi).
 2. **Android (Chrome)**: menu ⋮ → **Add to Home screen** / **Install app**. When the browser offers it, the app menu also shows **Install the app**.
 3. **iPhone (Safari)**: Share → **Add to Home Screen**.
 
@@ -283,6 +349,12 @@ use a trusted certificate (for example one created with mkcert) or Chrome's USB 
 forwarding (`chrome://inspect`, forward port 5000, then open `http://localhost:5000` on the
 phone).
 
+**Toward a store app.** The phone version needs a running GoStartup server, because the data
+lives in PostgreSQL. Once GoStartup is hosted on a public HTTPS address, the same PWA can be
+packaged for the stores without rewriting the interface:
+- Android: a Trusted Web Activity, for example with Bubblewrap or PWABuilder;
+- both platforms: a Capacitor shell, the option the original proposal mentioned.
+
 ## 9. Known limitations
 
 - **No passwords:** anyone who knows an AUI email from the sample data can sign in as that user. The schema has no credential column. A real deployment would use the university's single sign-on.
@@ -291,4 +363,5 @@ phone).
 - Projects have no creation date, so "newest" means the highest `project_id`. Notifications store a date only.
 - Matching uses the exact skill only: the skill hierarchy (React under JavaScript) and endorsements are displayed but do not change the score.
 - The development server (`run.py`) is not meant for production. Use a WSGI server and HTTPS for a real deployment.
+- `GoStartup.exe` is Windows-only and not code-signed, so SmartScreen warns the first time. Each PC runs its own server and database; several people share data only through a shared database (section 4.2).
 - The sample data was generated and then checked by the team (see the header of the setup script).

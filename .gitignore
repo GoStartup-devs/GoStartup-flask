@@ -28,3 +28,7 @@ chrome-profile*/
 .idea/
 Thumbs.db
 .DS_Store
+
+# PyInstaller output (build_exe.ps1); share dist\GoStartup.exe as a release file
+build/
+dist/
