@@ -1,0 +1,66 @@
+{# Project card macro (CONTRACT.md 7.5, look of docs/DESIGN.md section 4).
+     {% from "projects/_project_card.html" import project_card %}
+     <div class="grid grid-auto">{% for p in projects %}{{ project_card(p) }}{% endfor %}</div>
+   p is a project card dict (CONTRACT 6.2). A gradient cover (startup = brand,
+   student = blue, completed = slate) carries the type/status badges, the
+   application count and the match score; the title link is stretched over the
+   whole card. #}
+{% import "_macros.html" as ui %}
+{% from "projects/_icons.html" import icon %}
+
+{% macro project_card(p, show_match=true) %}
+{% set days = p.deadline|days_until %}
+{% set has_score = show_match and p.match_score is not none %}
+{% set skills = p.required_skills or [] %}
+{% set cover = 'slate' if p.status == 'completed' else ('brand' if p.project_type == 'startup' else 'blue') %}
+<article class="card project-card project-card--{{ p.project_type }}{% if p.status != 'open' %} project-card--inactive{% endif %}">
+  <div class="project-card__cover project-cover--{{ cover }}">
+    <span class="project-card__cover-icon">{{ icon('rocket' if p.project_type == 'startup' else 'graduation', 38) }}</span>
+    <div class="project-card__badges">
+      {{ ui.status_badge(p.project_type) }}
+      {{ ui.status_badge(p.status) }}
+    </div>
+    {% if p.status != 'open' %}
+    <span class="project-card__corner" title="{{ 'Completed' if p.status == 'completed' else 'In progress: not accepting applications' }}">
+      {{ icon('lock' if p.status == 'completed' else 'clock', 16) }}
+    </span>
+    {% endif %}
+    <div class="project-card__overlay">
+      <span class="project-card__pill" title="{{ p.num_applications|plural('application') }}">
+        {{ icon('users', 14) }}{{ p.num_applications }}<span class="sr-only"> applications</span>
+      </span>
+      {% if has_score %}
+      <span class="project-card__match">{{ ui.match_score(p.match_score) }}</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="project-card__body">
+    <h3 class="project-card__title clamp-2">
+      <a class="project-card__link" href="{{ url_for('projects.detail', project_id=p.project_id) }}">{{ p.title }}</a>
+    </h3>
+    <p class="project-card__sub">
+      {% if p.subtype_label %}<span class="truncate">{{ p.subtype_label }}</span>{% endif %}
+      {% if p.sponsor_name %}<span class="truncate" title="{{ 'Faculty' if p.sponsor_type == 'faculty' else 'Organization' }} sponsor">{{ p.sponsor_name }}</span>{% endif %}
+    </p>
+    {% if p.description %}
+    <p class="project-card__desc clamp-3">{{ p.description }}</p>
+    {% endif %}
+    {% if skills %}
+    <div class="chip-list project-card__skills" aria-label="Required skills">
+      {% for s in skills[:5] %}{{ ui.skill_chip(s) }}{% endfor %}
+      {% if skills|length > 5 %}
+      <span class="chip project-chip-more" title="{{ skills[5:]|join(', ') }}">+{{ skills|length - 5 }}</span>
+      {% endif %}
+    </div>
+    {% endif %}
+    <p class="project-card__creator">{{ icon('user', 14) }}<span class="truncate">by {{ p.creator_name }}</span></p>
+    <div class="project-card__foot">
+      <span class="project-card__deadline{% if days is not none and days < 0 %} is-past{% elif days is not none and days <= 7 %} is-soon{% endif %}" title="Deadline: {{ p.deadline|fmt_date }}">
+        {{ icon('clock', 16) }}{{ p.deadline|deadline_label }}
+      </span>
+      <span class="plus-squircle" aria-hidden="true">{{ icon('plus', 20) }}</span>
+    </div>
+  </div>
+</article>
+{% endmacro %}

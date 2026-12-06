@@ -1,0 +1,244 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% from "projects/_icons.html" import icon %}
+
+{% block title %}{{ project.title }}{% endblock %}
+{% block body_class %}project-page project-page-detail{% endblock %}
+{% block band_class %}app-band--tall{% endblock %}
+{% block band_title %}{{ project.title }}{% endblock %}
+{% block band_hero %}
+<a class="band-back" href="{{ url_for('projects.list') }}">{{ icon('arrow-left', 18) }}All projects</a>
+{% endblock %}
+
+{% block content %}
+{% set is_student_viewer = current_user and current_user.kind == 'student' %}
+{% set show_fit = is_student_viewer and not is_owner and requirements and requirements[0].met is not none %}
+{% set days = project.deadline|days_until %}
+{% set met_count = requirements|selectattr('met')|list|length %}
+{% set missing_mandatory = requirements|selectattr('is_mandatory')|rejectattr('met')|list %}
+{% set total_members = teams|sum(attribute='size') %}
+{% set status_word = {'open': 'Open', 'in_progress': 'In progress', 'completed': 'Completed'} %}
+{% set dot = 'open' if project.status == 'open' else ('pending' if project.status == 'in_progress' else 'closed') %}
+
+<div class="container project-page project-page-detail">
+
+  {# ------------------------------------------------------------ hero card #}
+  <section class="hero-card overlap project-hero" aria-labelledby="hero-caption">
+    <div class="hero-card__head">
+      <div class="project-hero__pills">
+      <span class="pill-label"><span class="status-dot status-dot--{{ dot }}"></span>{{ 'Startup' if project.project_type == 'startup' else 'Student project' }}</span>
+      {{ ui.status_badge(project.status) }}
+      {% if is_owner %}
+      <span class="badge badge-primary">Your project</span>
+      {% elif is_member %}
+      <span class="badge badge-success">{{ icon('check', 12) }}Member</span>
+      {% endif %}
+      </div>
+      {% if is_owner %}
+      <a class="round-icon-btn" href="{{ url_for('projects.edit', project_id=project.project_id) }}" aria-label="Edit project">{{ icon('edit', 20) }}</a>
+      {% endif %}
+    </div>
+
+    <div class="project-hero__main">
+      <div class="project-hero__figure">
+        {% if show_fit %}
+        <p class="hero-card__caption" id="hero-caption">Your match</p>
+        <p class="big-number">{{ match_score if match_score is not none else 0 }}<span class="big-number__unit">% match</span></p>
+        <div class="bar" role="img" aria-label="{{ met_count }} of {{ requirements|length }} requirements met">
+          <span class="bar__fill bar__fill--brand" style="width: {{ match_score or 0 }}%"></span>
+        </div>
+        <p class="project-hero__note">{{ met_count }} of {{ requirements|length }} requirements met
+          {% if qualifies %}&middot; <span class="text-success">you qualify</span>{% elif missing_mandatory %}&middot; missing {{ missing_mandatory|map(attribute='skill_name')|join(', ') }}{% endif %}
+        </p>
+        {% else %}
+        <p class="hero-card__caption" id="hero-caption">Applications received</p>
+        <p class="big-number">{{ application_counts.total }}<span class="big-number__unit">{{ ' application' if application_counts.total == 1 else ' applications' }}</span></p>
+        <p class="project-hero__note">{{ application_counts.pending }} pending &middot; {{ application_counts.accepted }} accepted &middot; {{ application_counts.rejected }} rejected</p>
+        {% endif %}
+      </div>
+
+      <ul class="project-hero__facts">
+        {% if project.subtype_label %}
+        <li>{{ icon('graduation' if project.project_type == 'student' else 'briefcase', 18) }}<span>{{ 'Course' if project.project_type == 'student' else 'Company' }}: <strong>{{ project.subtype_label }}</strong></span></li>
+        {% endif %}
+        <li>{{ icon('clock', 18) }}<span class="project-deadline{% if days is not none and days < 0 %} is-past{% elif days is not none and days <= 7 %} is-soon{% endif %}">{{ project.deadline|deadline_label }}</span><span class="text-muted">({{ project.deadline|fmt_date }})</span></li>
+        <li>{{ icon('user', 18) }}<span>by {% if current_user %}<a href="{{ url_for('students.view', student_id=project.creator_id) }}">{{ project.creator_name }}</a>{% else %}<strong>{{ project.creator_name }}</strong>{% endif %}</span></li>
+        <li>{{ icon('award', 18) }}<span>{% if project.sponsor_name %}{{ project.sponsor_name }}{% else %}No sponsor{% endif %}</span></li>
+      </ul>
+    </div>
+
+    <div class="hero-card__foot project-hero__cta">
+      {% if is_owner %}
+      <a class="btn btn-dark" href="{{ url_for('projects.manage', project_id=project.project_id) }}">
+        Manage applications{% if application_counts.pending %} ({{ application_counts.pending }} pending){% endif %}{{ icon('arrow-right', 18) }}
+      </a>
+      <a class="btn btn-outline" href="{{ url_for('projects.edit', project_id=project.project_id) }}">{{ icon('edit', 18) }}Edit</a>
+
+      {% elif my_application %}
+      <div class="project-hero__status">
+        <span class="pct-pill pct-pill--{{ {'pending': 'warning', 'accepted': 'success', 'rejected': 'danger'}.get(my_application.status, 'brand') }}">{{ {'pending': 'Pending', 'accepted': 'Accepted', 'rejected': 'Rejected'}.get(my_application.status, my_application.status) }}</span>
+        <span class="text-muted">Your application &middot; applied {{ my_application.applied_on|fmt_date }}</span>
+      </div>
+      {% if my_application.status == 'pending' %}
+      {{ ui.post_button(url_for('applications.withdraw', project_id=project.project_id), 'Withdraw application', variant='outline', size='', confirm='Withdraw your application?', next=request.path) }}
+      {% elif my_application.status == 'accepted' %}
+      <a class="btn btn-outline" href="#teams">{{ icon('users', 18) }}See my team</a>
+      {% endif %}
+
+      {% elif can_apply %}
+      <form method="post" action="{{ url_for('applications.apply', project_id=project.project_id) }}" class="project-apply-form">
+        {{ ui.csrf_field() }}
+        <button type="submit" class="btn btn-dark btn-lg">Apply{{ icon('arrow-right', 18) }}</button>
+      </form>
+      <span class="text-muted project-hero__hint">
+        {% if qualifies %}You meet every mandatory requirement. {% elif qualifies is sameas false %}You can still apply without every mandatory skill. {% endif %}The owner is notified instantly.
+      </span>
+
+      {% elif not current_user %}
+      <a class="btn btn-dark" href="{{ url_for('auth.login', next=request.path) }}">Sign in to apply{{ icon('arrow-right', 18) }}</a>
+      <a class="btn btn-ghost" href="{{ url_for('auth.register') }}">Create account</a>
+
+      {% else %}
+      <p class="project-blocked">{{ icon('lock', 18) }}<span>{{ apply_block_reason or "Applications are not available for this project." }}</span></p>
+      {% endif %}
+    </div>
+  </section>
+
+  <div class="layout-sidebar project-detail">
+    <div class="layout-main">
+
+      {# ---------------------------------------------------------- requirements #}
+      <section id="requirements" aria-labelledby="req-title">
+        <div class="section-head">
+          <h2 id="req-title">Required skills</h2>
+            <p class="section-sub">
+              {{ requirements|length|plural('requirement') }}
+              {% if show_fit %}&middot; you meet {{ met_count }} {{ ui.match_score(match_score) }}{% endif %}
+            </p>
+          {% if show_fit and missing_mandatory %}
+          <a class="see-all" href="{{ url_for('students.profile', _anchor='skills') }}">Update my skills</a>
+          {% endif %}
+        </div>
+        {% if requirements %}
+        <ul class="list-group req-list">
+          {% for r in requirements %}
+          {% if show_fit %}
+          {% set circle = 'green' if r.met else ('pink' if r.is_mandatory else 'slate') %}
+          {% else %}
+          {% set circle = 'brand' if r.is_mandatory else 'slate' %}
+          {% endif %}
+          <li class="list-group__item req-item has-aside">
+            <span class="icon-circle icon-circle--{{ circle }}">{{ icon('check' if (show_fit and r.met) else ('x' if show_fit else 'layers'), 22) }}</span>
+            <div class="list-group__body">
+              <p class="list-group__title">{{ r.skill_name }}</p>
+              <p class="list-group__sub">
+                min {{ r.min_proficiency }} ({{ r.min_proficiency|proficiency_label }})
+                {% if show_fit %}&middot; you {{ r.my_proficiency if r.my_proficiency else '–' }}{% endif %}
+                &middot; {{ r.category }}
+              </p>
+            </div>
+            <div class="list-group__aside">
+              {% if show_fit %}
+              {% if r.met %}<span class="pct-pill pct-pill--success">Met</span>
+              {% else %}<span class="pct-pill pct-pill--danger">Not met</span>{% endif %}
+              {% endif %}
+              {% if r.is_mandatory %}<span class="badge badge-mandatory">Mandatory</span>
+              {% else %}<span class="badge badge-optional">Optional</span>{% endif %}
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        {{ ui.empty_state("This project does not list any required skills.") }}
+        {% endif %}
+      </section>
+
+      {# ---------------------------------------------------------- teams #}
+      <section id="teams" aria-labelledby="teams-title">
+        <div class="section-head">
+          <h2 id="teams-title">Teams</h2>
+            <p class="section-sub">{{ teams|length|plural('team') }} &middot; {{ total_members|plural('member') }}</p>
+          {% if is_owner %}
+          <a class="see-all" href="{{ url_for('projects.manage', project_id=project.project_id, _anchor='teams') }}">Manage teams</a>
+          {% endif %}
+        </div>
+        {% if teams %}
+        <div class="team-grid">
+          {% for t in teams %}
+          <div class="card team-card">
+            <div class="team-card__head">
+              <span class="icon-circle icon-circle--{{ ['brand', 'orange', 'blue', 'pink'][loop.index0 % 4] }} team-card__badge">{{ t.team_name|initials }}</span>
+              <div class="team-card__name">
+                <h3>{{ t.team_name }}</h3>
+                <p class="text-muted text-small">{{ t.size|plural('member') }}</p>
+              </div>
+            </div>
+            {% if t.members %}
+            <ul class="team-members">
+              {% for m in t.members %}
+              <li class="team-member">
+                {{ ui.avatar(m.name, 'sm') }}
+                <div class="team-member__info">
+                  <p class="team-member__name">
+                    {% if current_user %}<a href="{{ url_for('students.view', student_id=m.student_id) }}">{{ m.name }}</a>{% else %}{{ m.name }}{% endif %}
+                    {% if m.is_creator %}<span class="badge badge-primary">Lead</span>{% endif %}
+                  </p>
+                  <p class="text-small text-muted">{{ m.role }} &middot; joined {{ m.joined_at|fmt_date }}</p>
+                </div>
+              </li>
+              {% endfor %}
+            </ul>
+            {% else %}
+            <p class="text-muted text-small mb-0">No members yet.</p>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        {{ ui.empty_state("No teams have been formed yet.") }}
+        {% endif %}
+      </section>
+    </div>
+
+    <aside class="layout-aside">
+      <section class="card project-about" aria-labelledby="about-title">
+        <h2 class="project-card-heading" id="about-title">About this project</h2>
+        {% if project.description %}
+        <p class="project-description">{{ project.description }}</p>
+        {% else %}
+        <p class="text-muted">The project owner has not added a description yet.</p>
+        {% endif %}
+        <dl class="meta-list project-facts">
+          <dt>Created by</dt>
+          <dd>
+            <span class="project-person">
+              {{ ui.avatar(project.creator_name, 'sm') }}
+              <span class="project-person__text">
+                {% if current_user %}<a href="{{ url_for('students.view', student_id=project.creator_id) }}">{{ project.creator_name }}</a>
+                <span class="text-small text-muted">{{ project.creator_email }}</span>
+                {% else %}{{ project.creator_name }}{% endif %}
+              </span>
+            </span>
+          </dd>
+          <dt>Sponsor</dt>
+          <dd>
+            {% if project.sponsor_name %}
+            <span class="text-strong">{{ project.sponsor_name }}</span>
+            <span class="project-sponsor-meta">
+              {{ ui.status_badge(project.sponsor_type) }}
+              {% if project.sponsor_detail %}<span class="text-small text-muted">{{ project.sponsor_detail }}</span>{% endif %}
+            </span>
+            {% else %}<span class="text-muted">No sponsor</span>{% endif %}
+          </dd>
+          <dt>{{ 'Course' if project.project_type == 'student' else 'Company' }}</dt>
+          <dd>{{ project.subtype_label or '—' }}</dd>
+          <dt>Deadline</dt>
+          <dd>{{ project.deadline|fmt_date('long') }}</dd>
+          <dt>Status</dt>
+          <dd>{{ status_word.get(project.status, project.status) }}</dd>
+        </dl>
+      </section>
+    </aside>
+  </div>
+</div>
+{% endblock %}

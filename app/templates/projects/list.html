@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% from "projects/_project_card.html" import project_card %}
+{% from "projects/_icons.html" import icon %}
+
+{# One chip-filter: a radio (or checkbox) styled as a pill. The filters are a
+   normal GET form (CONTRACT 8.6.1 field names); data-autosubmit submits it on
+   change, the Search button does it without JavaScript. #}
+{% macro chip_option(name, value, label, checked, icon_name=none, kind='radio') -%}
+<label class="chip-filter{% if checked %} is-active{% endif %}">
+  <input class="sr-only" type="{{ kind }}" name="{{ name }}" value="{{ value }}"{% if checked %} checked{% endif %} data-autosubmit>
+  {% if icon_name %}{{ icon(icon_name, 16) }}{% endif %}<span>{{ label }}</span>
+</label>
+{%- endmacro %}
+
+{% block title %}Projects{% endblock %}
+{% block body_class %}project-page project-page-list{% endblock %}
+{% block band_class %}app-band--curved{% endblock %}
+{% block band_title %}Which project will you join?{% endblock %}
+{% block band_hero %}
+<div class="project-band-hero">
+  <p class="band-subtitle">Find a team that needs your skills, or publish your idea and let the database find matching students.</p>
+</div>
+{% endblock %}
+
+{% block content %}
+{% set is_student_user = current_user and current_user.kind == 'student' %}
+{% set has_filters = filters.q or filters.skill_id or filters.project_type
+                     or filters.status != 'open' or filters.matching or filters.sort != 'newest' %}
+{% set status_text = {'open': 'open projects', 'in_progress': 'projects in progress',
+                      'completed': 'completed projects', 'all': 'projects'} %}
+<div class="container project-page project-page-list">
+
+  <div class="project-under-curve">
+    {% if is_student_user %}
+    <a class="btn btn-outline" href="{{ url_for('applications.mine') }}">{{ icon('send', 18) }}My applications</a>
+    <a class="btn btn-primary" href="{{ url_for('projects.new') }}">{{ icon('plus', 18) }}New project</a>
+    {% elif not current_user %}
+    <a class="btn btn-outline" href="{{ url_for('auth.login', next=request.full_path) }}">{{ icon('login', 18) }}Sign in to see your match</a>
+    {% endif %}
+  </div>
+
+  <form class="project-filters" method="get" action="{{ url_for('projects.list') }}" role="search" aria-label="Filter projects">
+    <label class="search-pill project-search">
+      {{ icon('search', 20) }}
+      <span class="sr-only">Search projects</span>
+      <input type="search" name="q" value="{{ filters.q or '' }}" maxlength="100"
+             placeholder="Search by title or description">
+    </label>
+
+    <div class="project-chip-groups">
+      <div class="project-chip-group" role="radiogroup" aria-label="Project type">
+        <span class="project-chip-label" aria-hidden="true">Type</span>
+        <div class="project-chip-scroll">
+          {{ chip_option('project_type', '', 'All types', not filters.project_type, 'grid') }}
+          {{ chip_option('project_type', 'student', 'Student', filters.project_type == 'student', 'graduation') }}
+          {{ chip_option('project_type', 'startup', 'Startup', filters.project_type == 'startup', 'rocket') }}
+        </div>
+      </div>
+
+      <div class="project-chip-group" role="radiogroup" aria-label="Status">
+        <span class="project-chip-label" aria-hidden="true">Status</span>
+        <div class="project-chip-scroll">
+          {{ chip_option('status', 'open', 'Open', filters.status == 'open') }}
+          {{ chip_option('status', 'in_progress', 'In progress', filters.status == 'in_progress') }}
+          {{ chip_option('status', 'completed', 'Completed', filters.status == 'completed') }}
+          {{ chip_option('status', 'all', 'All', filters.status == 'all') }}
+        </div>
+      </div>
+
+      <div class="project-chip-group" role="radiogroup" aria-label="Sort by">
+        <span class="project-chip-label" aria-hidden="true">Sort</span>
+        <div class="project-chip-scroll">
+          {{ chip_option('sort', 'newest', 'Newest', filters.sort == 'newest') }}
+          {{ chip_option('sort', 'deadline', 'Deadline', filters.sort == 'deadline', 'clock') }}
+          {% if is_student %}
+          {{ chip_option('sort', 'match', 'Best match', filters.sort == 'match', 'target') }}
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="project-chip-group project-chip-group--tools">
+        <label class="project-skill-pill">
+          {{ icon('layers', 18) }}
+          <span class="sr-only">Required skill</span>
+          <select name="skill_id" data-autosubmit>
+            <option value="">Any skill</option>
+            {% for category, skills in all_skills|groupby('category') %}
+            <optgroup label="{{ category }}">
+              {% for s in skills %}
+              <option value="{{ s.skill_id }}"{% if filters.skill_id == s.skill_id %} selected{% endif %}>{{ s.skill_name }}</option>
+              {% endfor %}
+            </optgroup>
+            {% endfor %}
+          </select>
+        </label>
+        {% if is_student %}
+        {{ chip_option('matching', '1', 'Matches my skills', filters.matching, 'sparkle', 'checkbox') }}
+        {% endif %}
+        <button class="btn btn-primary btn-sm" type="submit">{{ icon('search', 16) }}Search</button>
+        {% if has_filters %}
+        <a class="btn btn-ghost btn-sm" href="{{ url_for('projects.list') }}">Reset</a>
+        {% endif %}
+      </div>
+    </div>
+  </form>
+
+  <div class="project-results-bar">
+    <p class="project-results-count">
+      <strong>{{ pagination.total }}</strong>
+      {{ status_text.get(filters.status, 'projects') if pagination.total != 1 else status_text.get(filters.status, 'projects')|replace('projects', 'project') }}
+      {% if filters.q %}for &ldquo;{{ filters.q }}&rdquo;{% endif %}
+      {% if pagination.pages > 1 %}
+      <span class="text-muted">&middot; showing {{ pagination.offset + 1 }}&ndash;{{ pagination.offset + projects|length }}</span>
+      {% endif %}
+    </p>
+  </div>
+
+  {% if projects %}
+  <div class="grid grid-auto project-grid">
+    {% for p in projects %}
+    {{ project_card(p, show_match=true) }}
+    {% endfor %}
+  </div>
+  {{ ui.pagination(pagination.page, pagination.pages, 'projects.list', params) }}
+  {% elif has_filters %}
+  {{ ui.empty_state("No projects match your filters. Try another skill or status, or clear the search.", url_for('projects.list'), "Clear filters") }}
+  {% elif is_student_user %}
+  {{ ui.empty_state("No open projects right now. Publish yours and matching students will be notified automatically.", url_for('projects.new'), "Create a project") }}
+  {% else %}
+  {{ ui.empty_state("No open projects right now. Check back soon.") }}
+  {% endif %}
+
+</div>
+{% endblock %}

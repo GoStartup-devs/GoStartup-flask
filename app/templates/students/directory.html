@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Students{% endblock %}
+{% block band_hero %}<p class="band-subtitle">Find AUI students by name, email or skill level.{% if current_user and current_user.kind == 'faculty' %} Open a profile to endorse skills.{% endif %}</p>{% endblock %}
+{% block content %}
+<form class="directory-filters" method="get" action="{{ url_for('students.directory') }}" role="search" aria-label="Filter students">
+  <div class="form-group">
+    <label class="form-label" for="q">Search</label>
+    <div class="search-pill">
+      {{ ui.icon('search', 20) }}
+      <input type="search" id="q" name="q" value="{{ filters.q or '' }}" placeholder="Name or email">
+    </div>
+  </div>
+  <div class="form-group">
+    <label class="form-label" for="skill_id">Skill</label>
+    <select class="form-control" id="skill_id" name="skill_id">
+      <option value="">Any skill</option>
+      {% for group in all_skills|groupby('category') %}
+      <optgroup label="{{ group.grouper }}">
+        {% for o in group.list %}
+        <option value="{{ o.skill_id }}"{% if filters.skill_id == o.skill_id %} selected{% endif %}>{{ o.skill_name }}</option>
+        {% endfor %}
+      </optgroup>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="form-group">
+    <label class="form-label" for="min_proficiency">Minimum level</label>
+    <select class="form-control" id="min_proficiency" name="min_proficiency" aria-describedby="min-level-hint">
+      {% for n in range(1, 6) %}
+      <option value="{{ n }}"{% if (filters.min_proficiency or 1) == n %} selected{% endif %}>{{ n }}+ {{ n|proficiency_label }}</option>
+      {% endfor %}
+    </select>
+    <span class="sr-only" id="min-level-hint">Used together with a skill.</span>
+  </div>
+  <div class="filter-actions">
+    <button type="submit" class="btn btn-primary btn-lg">{{ ui.icon('search', 18) }}Search</button>
+    {% if params %}<a class="btn btn-ghost btn-lg" href="{{ url_for('students.directory') }}">Clear</a>{% endif %}
+  </div>
+</form>
+
+<div class="section-head">
+  <h2>{{ pagination.total|plural('student') }}</h2>
+  <p class="section-sub" aria-live="polite">
+    {% if selected_skill %}with {{ selected_skill.skill_name }} at level {{ filters.min_proficiency or 1 }} or higher{% else %}All registered students{% endif %}{% if filters.q %}, matching &ldquo;{{ filters.q }}&rdquo;{% endif %}
+    {% if pagination.pages > 1 %} &middot; page {{ pagination.page }} of {{ pagination.pages }}{% endif %}
+  </p>
+</div>
+
+{% if students %}
+<ul class="list-group">
+  {% for s in students %}
+  <li>
+    <a class="list-group__item" href="{{ url_for('students.view', student_id=s.student_id) }}">
+      <span class="icon-circle avatar-tone-{{ (s.name or '')|length % 6 }}" aria-hidden="true">{{ s.name|initials }}</span>
+      <span class="list-group__body">
+        <span class="list-group__title">{{ s.name }}</span>
+        <span class="list-group__sub truncate">{{ s.email }} &middot; {{ s.num_skills|plural('skill') }} &middot; {{ s.endorsement_count|plural('endorsement') }}</span>
+        {% if s.top_skills %}
+        <span class="person-skills">
+          {% for t in s.top_skills %}{{ ui.skill_chip(t.skill_name, t.proficiency) }}{% endfor %}
+        </span>
+        {% endif %}
+      </span>
+      {% if s.matched_proficiency is not none %}
+      <span class="person-match">
+        <span>{{ selected_skill.skill_name if selected_skill else 'Level' }}</span>
+        {{ ui.proficiency_meter(s.matched_proficiency) }}
+      </span>
+      {% endif %}
+      {{ ui.icon('chevron-right', 22, cls='chev') }}
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{{ ui.pagination(pagination.page, pagination.pages, 'students.directory', params) }}
+{% elif params %}
+{{ ui.empty_state('No student matches these filters. Try another skill, a lower minimum level or a shorter search.', url_for('students.directory'), 'Clear filters') }}
+{% else %}
+{{ ui.empty_state('No students have registered yet.') }}
+{% endif %}
+{% endblock %}

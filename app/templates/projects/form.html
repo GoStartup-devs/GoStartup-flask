@@ -1,0 +1,318 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% from "projects/_icons.html" import icon %}
+
+{# One requirement row. ``i`` is the row index (or "__INDEX__" inside the
+   <template> used by projects.js); ``r`` = {"skill_id", "min_proficiency",
+   "is_mandatory"}. Field names follow CONTRACT.md 8.6.3: req-<n>-skill_id,
+   req-<n>-min_proficiency, req-<n>-is_mandatory. #}
+{% macro req_row(i, r, skills_list, number) %}
+<div class="req-row" data-req-row>
+  <span class="req-row__num" data-req-num aria-hidden="true">{{ number }}</span>
+  <div class="req-field req-field--skill">
+    <label class="req-field__label" for="req-{{ i }}-skill_id">Skill</label>
+    <select class="form-control" id="req-{{ i }}-skill_id" name="req-{{ i }}-skill_id" data-req-skill>
+      <option value="">Choose a skill&hellip;</option>
+      {% for category, skills in skills_list|groupby('category') %}
+      <optgroup label="{{ category }}">
+        {% for s in skills %}
+        <option value="{{ s.skill_id }}"{% if r.skill_id is not none and r.skill_id|string == s.skill_id|string %} selected{% endif %}>{{ s.skill_name }}</option>
+        {% endfor %}
+      </optgroup>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="req-field req-field--level">
+    <label class="req-field__label" for="req-{{ i }}-min_proficiency">Minimum level</label>
+    {% set level = (r.min_proficiency or 3)|int %}
+    <select class="form-control" id="req-{{ i }}-min_proficiency" name="req-{{ i }}-min_proficiency">
+      {% for n in range(1, 6) %}
+      <option value="{{ n }}"{% if n == level %} selected{% endif %}>{{ n }} - {{ n|proficiency_label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <label class="req-mandatory" for="req-{{ i }}-is_mandatory">
+    <input type="checkbox" id="req-{{ i }}-is_mandatory" name="req-{{ i }}-is_mandatory" value="1"{% if r.is_mandatory %} checked{% endif %}>
+    <span>Mandatory</span>
+  </label>
+  <button type="button" class="req-remove" data-req-remove aria-label="Remove this skill" title="Remove this skill">
+    {{ icon('trash', 20) }}
+  </button>
+</div>
+{% endmacro %}
+
+{# Section card header with a step number. #}
+{% macro section_head(n, title, sub, id) %}
+<div class="project-form-section__head">
+  <span class="project-step" aria-hidden="true">{{ n }}</span>
+  <div>
+    <h2 class="project-form-section__title" id="{{ id }}">{{ title }}</h2>
+    {% if sub %}<p class="project-form-section__sub">{{ sub }}</p>{% endif %}
+  </div>
+</div>
+{% endmacro %}
+
+{% set is_new = mode == 'new' %}
+{% block title %}{{ 'New project' if mode == 'new' else 'Edit ' ~ project.title }}{% endblock %}
+{% block body_class %}project-page project-page-form{% endblock %}
+{% block band_title %}{{ 'New project' if mode == 'new' else 'Edit project' }}{% endblock %}
+{% block band_hero %}
+{% if mode == 'new' %}
+<a class="band-back" href="{{ url_for('projects.list') }}">{{ icon('arrow-left', 18) }}Projects</a>
+<p class="band-subtitle">Describe your idea and the skills you need. Matching students are notified automatically when you publish.</p>
+{% else %}
+<a class="band-back" href="{{ url_for('projects.detail', project_id=project.project_id) }}">{{ icon('arrow-left', 18) }}{{ project.title }}</a>
+<p class="band-subtitle">New requirements, or re-opening the project, notify newly matching students.</p>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+{% set is_new = mode == 'new' %}
+{% set ptype = project.project_type if (not is_new and project) else form.project_type %}
+{% set default_team = (form.title ~ ' Core Team')[:50] if form.title else 'Your project title + Core Team' %}
+{% set status_labels = {'open': 'Open', 'in_progress': 'In progress', 'completed': 'Completed'} %}
+{% set filled_reqs = requirements|selectattr('skill_id')|list %}
+{% set req_list = requirements if requirements else [{'skill_id': none, 'min_proficiency': 3, 'is_mandatory': true}] %}
+{% set field_errors = errors|reject('equalto', 'form')|list if errors else [] %}
+
+<div class="container project-page project-page-form">
+
+  {% if errors.form %}
+  <div class="alert alert-danger project-form-summary" role="alert"><span class="alert-icon">{{ icon('alert', 18) }}</span><div class="alert-message">{{ errors.form }}</div></div>
+  {% endif %}
+  {% if field_errors %}
+  <div class="alert alert-danger project-form-summary" role="alert">
+    <span class="alert-icon">{{ icon('alert', 18) }}</span>
+    <div class="alert-message">Please correct the {{ field_errors|length|plural('highlighted field') }} below.</div>
+  </div>
+  {% endif %}
+
+  <div class="layout-sidebar project-form-layout">
+    <div class="layout-main">
+      <form class="form project-form" id="project-form" method="post"
+            action="{{ url_for('projects.new') if is_new else url_for('projects.edit', project_id=project.project_id) }}">
+        {{ ui.csrf_field() }}
+
+        {# ------------------------------------------------------ 1. basics #}
+        <section class="card project-form-section" aria-labelledby="sec-basics">
+          {{ section_head(1, 'Basics', 'What is the project about, and until when can students apply?', 'sec-basics') }}
+          <div class="form-group{% if errors.title %} has-error{% endif %}">
+            <label class="form-label" for="title">Title <span class="required">*</span></label>
+            <input class="form-control" type="text" id="title" name="title" value="{{ form.title }}"
+                   maxlength="100" required placeholder="e.g. Campus Ride Share" data-project-title
+                   {% if errors.title %}aria-invalid="true" aria-describedby="title-error"{% endif %}>
+            {{ ui.field_error(errors, 'title') }}
+          </div>
+
+          <div class="form-group{% if errors.description %} has-error{% endif %}">
+            <div class="project-label-row">
+              <label class="form-label" for="description">Description</label>
+              <span class="project-char-count" data-project-counter="description" data-max="500">{{ (form.description or '')|length }} / 500</span>
+            </div>
+            <textarea class="form-control" id="description" name="description" rows="5" maxlength="500"
+                      placeholder="The problem, the idea, and what the team will build."
+                      {% if errors.description %}aria-invalid="true" aria-describedby="description-error"{% endif %}>{{ form.description or '' }}</textarea>
+            {{ ui.field_error(errors, 'description') }}
+          </div>
+
+          <div class="form-row">
+            <div class="form-group{% if errors.deadline %} has-error{% endif %}">
+              <label class="form-label" for="deadline">Application deadline <span class="required">*</span></label>
+              <input class="form-control" type="date" id="deadline" name="deadline" value="{{ form.deadline }}" required
+                     {% if min_deadline %}min="{{ min_deadline }}"{% endif %}
+                     {% if errors.deadline %}aria-invalid="true" aria-describedby="deadline-error"{% endif %}>
+              {{ ui.field_error(errors, 'deadline') }}
+            </div>
+            {% if not is_new %}
+            <div class="form-group{% if errors.status %} has-error{% endif %}">
+              <label class="form-label" for="status">Status <span class="required">*</span></label>
+              <select class="form-control" id="status" name="status" {% if errors.status %}aria-invalid="true" aria-describedby="status-error"{% endif %}>
+                {% for st in statuses %}
+                <option value="{{ st }}"{% if form.status == st %} selected{% endif %}>{{ status_labels.get(st, st) }}</option>
+                {% endfor %}
+              </select>
+              {{ ui.field_error(errors, 'status') }}
+              <p class="form-hint">Setting the status back to Open notifies newly matching students.</p>
+            </div>
+            {% endif %}
+          </div>
+        </section>
+
+        {# ------------------------------------------------------ 2. type #}
+        <section class="card project-form-section" aria-labelledby="sec-type">
+          {{ section_head(2, 'Project type', 'A course project or a startup idea?' if is_new else 'The type is fixed once a project is published.', 'sec-type') }}
+          {% if is_new %}
+          <fieldset class="project-type-picker{% if errors.project_type %} has-error{% endif %}">
+            <legend class="sr-only">Project type</legend>
+            <div class="segmented project-type-switch">
+              <label class="segmented__item{% if form.project_type == 'student' %} is-active{% endif %}">
+                <input class="sr-only" type="radio" name="project_type" value="student" data-project-type{% if form.project_type == 'student' %} checked{% endif %}>
+                {{ icon('graduation', 18) }}<span>Student project</span>
+              </label>
+              <label class="segmented__item{% if form.project_type == 'startup' %} is-active{% endif %}">
+                <input class="sr-only" type="radio" name="project_type" value="startup" data-project-type{% if form.project_type == 'startup' %} checked{% endif %}>
+                {{ icon('rocket', 18) }}<span>Startup</span>
+              </label>
+            </div>
+            {{ ui.field_error(errors, 'project_type') }}
+            <p class="form-hint">Student projects belong to a course; startups belong to a company.</p>
+          </fieldset>
+
+          <div class="project-subtype-fields">
+            <div class="form-group project-subtype-student{% if errors.course_name %} has-error{% endif %}" data-project-subtype="student">
+              <label class="form-label" for="course_name">Course name <span class="required">*</span></label>
+              <input class="form-control" type="text" id="course_name" name="course_name" value="{{ form.course_name }}"
+                     maxlength="50" placeholder="e.g. CSC 3326 Database Systems"
+                     {% if errors.course_name %}aria-invalid="true" aria-describedby="course_name-error"{% endif %}>
+              {{ ui.field_error(errors, 'course_name') }}
+            </div>
+            <div class="form-group project-subtype-startup{% if errors.company_name %} has-error{% endif %}" data-project-subtype="startup">
+              <label class="form-label" for="company_name">Company name <span class="required">*</span></label>
+              <input class="form-control" type="text" id="company_name" name="company_name" value="{{ form.company_name }}"
+                     maxlength="50" placeholder="e.g. TerraMesh Technologies"
+                     {% if errors.company_name %}aria-invalid="true" aria-describedby="company_name-error"{% endif %}>
+              {{ ui.field_error(errors, 'company_name') }}
+            </div>
+          </div>
+          {% else %}
+          <div class="project-type-locked">
+            <span class="icon-circle icon-circle--{{ 'blue' if ptype == 'student' else 'brand' }}">{{ icon('graduation' if ptype == 'student' else 'rocket', 22) }}</span>
+            <div>
+              <p class="project-type-locked__title">{{ 'Student project' if ptype == 'student' else 'Startup' }}</p>
+              <p class="text-small text-muted mb-0">The project type cannot be changed.</p>
+            </div>
+            <span class="project-type-locked__lock">{{ icon('lock', 18) }}</span>
+          </div>
+          {% if ptype == 'student' %}
+          <div class="form-group{% if errors.course_name %} has-error{% endif %}">
+            <label class="form-label" for="course_name">Course name <span class="required">*</span></label>
+            <input class="form-control" type="text" id="course_name" name="course_name" value="{{ form.course_name }}"
+                   maxlength="50" required {% if errors.course_name %}aria-invalid="true" aria-describedby="course_name-error"{% endif %}>
+            {{ ui.field_error(errors, 'course_name') }}
+          </div>
+          {% else %}
+          <div class="form-group{% if errors.company_name %} has-error{% endif %}">
+            <label class="form-label" for="company_name">Company name <span class="required">*</span></label>
+            <input class="form-control" type="text" id="company_name" name="company_name" value="{{ form.company_name }}"
+                   maxlength="50" required {% if errors.company_name %}aria-invalid="true" aria-describedby="company_name-error"{% endif %}>
+            {{ ui.field_error(errors, 'company_name') }}
+          </div>
+          {% endif %}
+          {% endif %}
+        </section>
+
+        {# ------------------------------------------------------ 3. sponsor #}
+        <section class="card project-form-section" aria-labelledby="sec-sponsor">
+          {{ section_head(3, 'Sponsor', 'Optional: a faculty member or an organization supporting the project.', 'sec-sponsor') }}
+          <div class="form-group{% if errors.sponsor_id %} has-error{% endif %}">
+            <label class="form-label" for="sponsor_id">Sponsor</label>
+            <select class="form-control" id="sponsor_id" name="sponsor_id" {% if errors.sponsor_id %}aria-invalid="true" aria-describedby="sponsor_id-error"{% endif %}>
+              <option value=""{% if not form.sponsor_id %} selected{% endif %}>No sponsor</option>
+              {% if sponsors.faculty %}
+              <optgroup label="Faculty">
+                {% for s in sponsors.faculty %}
+                <option value="{{ s.sponsor_id }}"{% if form.sponsor_id|string == s.sponsor_id|string %} selected{% endif %}>{{ s.name }}{% if s.detail %} ({{ s.detail }}){% endif %}</option>
+                {% endfor %}
+              </optgroup>
+              {% endif %}
+              {% if sponsors.organization %}
+              <optgroup label="Organizations">
+                {% for s in sponsors.organization %}
+                <option value="{{ s.sponsor_id }}"{% if form.sponsor_id|string == s.sponsor_id|string %} selected{% endif %}>{{ s.name }}{% if s.detail %} ({{ s.detail }}){% endif %}</option>
+                {% endfor %}
+              </optgroup>
+              {% endif %}
+            </select>
+            {{ ui.field_error(errors, 'sponsor_id') }}
+          </div>
+        </section>
+
+        {# ------------------------------------------------------ 4. requirements #}
+        <section class="card project-form-section{% if errors.requirements %} has-error{% endif %}" id="requirements" aria-labelledby="sec-reqs">
+          {{ section_head(4, 'Required skills', 'Between 1 and 10 skills, each with a minimum proficiency level.', 'sec-reqs') }}
+          {% if errors.requirements %}
+          <p class="form-error req-error" id="requirements-error" role="alert">{{ icon('alert', 16) }}<span>{{ errors.requirements }}</span></p>
+          {% endif %}
+
+          <div class="req-editor" id="req-editor" data-next-index="{{ req_list|length }}" data-req-max="10">
+            <div class="req-rows" id="req-rows">
+              {% for r in req_list %}
+              {{ req_row(loop.index0, r, all_skills, loop.index) }}
+              {% endfor %}
+            </div>
+            <p class="form-error req-client-error is-hidden" data-req-duplicate role="alert">Each skill can only be listed once: change or remove the highlighted rows.</p>
+            <div class="req-editor__footer">
+              <button type="button" class="btn btn-outline" data-req-add>{{ icon('plus', 18) }}Add requirement</button>
+              <span class="req-count" data-req-count aria-live="polite">
+                {{ filled_reqs|length|plural('skill') }} &middot; {{ filled_reqs|selectattr('is_mandatory')|list|length }} mandatory
+              </span>
+            </div>
+            <template id="req-template">{{ req_row('__INDEX__', {'skill_id': none, 'min_proficiency': 3, 'is_mandatory': true}, all_skills, '') }}</template>
+          </div>
+
+          <p class="req-hint">
+            {{ icon('bolt', 18) }}
+            <span>Students who meet every <strong>mandatory</strong> requirement (and at least one requirement) are notified by the database as soon as you {{ 'publish' if is_new else 'save' }}. Rows without a skill are ignored.</span>
+          </p>
+        </section>
+
+        {# ------------------------------------------------------ 5. team (new only) #}
+        {% if is_new %}
+        <section class="card project-form-section" aria-labelledby="sec-team">
+          {{ section_head(5, 'First team', 'You join this team as Project Lead. You can create more teams later.', 'sec-team') }}
+          <div class="form-group{% if errors.team_name %} has-error{% endif %}">
+            <label class="form-label" for="team_name">Team name</label>
+            <input class="form-control" type="text" id="team_name" name="team_name" value="{{ form.team_name }}"
+                   maxlength="50" placeholder="{{ default_team }}" data-project-team-name
+                   {% if errors.team_name %}aria-invalid="true" aria-describedby="team_name-error"{% endif %}>
+            {{ ui.field_error(errors, 'team_name') }}
+            <p class="form-hint">Leave empty to use <strong data-project-team-default>{{ default_team }}</strong>.</p>
+          </div>
+        </section>
+        {% endif %}
+
+        <div class="project-form-actions">
+          <a class="btn btn-ghost" href="{{ url_for('projects.list') if is_new else url_for('projects.detail', project_id=project.project_id) }}">Cancel</a>
+          <button type="submit" class="btn btn-primary btn-lg">
+            {% if is_new %}{{ icon('send', 18) }}Publish project{% else %}{{ icon('check', 18) }}Save changes{% endif %}
+          </button>
+        </div>
+      </form>
+    </div>
+
+    {# ---------------------------------------------------------- side column #}
+    <aside class="layout-aside project-form-aside">
+      {% if not is_new %}
+      <a class="list-card" href="{{ url_for('projects.manage', project_id=project.project_id) }}">
+        <span class="list-card__icon">{{ icon('sliders', 24) }}</span>
+        <span class="list-card__body">
+          <span class="list-card__title">Manage applications</span>
+          <span class="list-card__sub">Review applicants and teams</span>
+        </span>
+        <span class="chev">{{ icon('chevron-right', 20) }}</span>
+      </a>
+      {% endif %}
+      <div class="card project-tips">
+        <h2 class="project-card-heading">{{ icon('target', 20) }}How matching works</h2>
+        <ol class="project-steps-list">
+          <li><strong>List the skills</strong> your project needs, each with a minimum level.</li>
+          <li><strong>Mark the essentials</strong> as mandatory. Optional skills raise the match score.</li>
+          <li><strong>Publish:</strong> a PostgreSQL trigger finds every qualifying student and sends them a notification.</li>
+        </ol>
+      </div>
+      <div class="card project-tips">
+        <h2 class="project-card-heading">{{ icon('info', 20) }}Proficiency scale</h2>
+        <ul class="project-scale">
+          {% for n in range(1, 6) %}
+          <li>{{ ui.proficiency_meter(n, false) }} <span><strong>{{ n }}</strong> {{ n|proficiency_label }}</span></li>
+          {% endfor %}
+        </ul>
+      </div>
+    </aside>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/projects.js') }}"></script>
+{% endblock %}

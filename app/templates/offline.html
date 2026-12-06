@@ -1,0 +1,51 @@
+{#- Offline page (pwa.offline). Standalone on purpose: it is precached by the
+    service worker and must not contain any user data, so it does not extend
+    base.html (no navigation, no session values, no CSRF token). -#}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#6b26ff">
+  <title>Offline | GoStartup</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/logo.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="page-offline">
+  <header class="app-band app-band--curved">
+    <div class="app-band__bar container">
+      <a class="band-brand" href="/" aria-label="GoStartup home">
+        <img src="{{ url_for('static', filename='img/logo-light.svg') }}" alt="" width="36" height="36">
+        <span>GoStartup</span>
+      </a>
+      <h1 class="band-title">You are offline</h1>
+    </div>
+    <div class="app-band__hero container">
+      <p class="band-subtitle">GoStartup needs a connection to reach the database.</p>
+    </div>
+  </header>
+
+  <main class="app-main container" id="main-content">
+    <div class="error-sheet">
+      <span class="empty-state-icon">
+        <svg class="icon" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2 8.8a15 15 0 0 1 4.2-2.7"/><path d="M10.7 5.1A15 15 0 0 1 22 8.8"/>
+          <path d="M5 12.6a10 10 0 0 1 5.2-2.6"/><path d="M16.9 11.3a10 10 0 0 1 2.1 1.3"/>
+          <path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M12 20h.01"/><path d="M3 3l18 18"/>
+        </svg>
+      </span>
+      <h2 class="error-title">No internet connection</h2>
+      <p class="error-message">Your projects, applications and notifications live in the
+        GoStartup database, so this page needs the network. Check your Wi-Fi or mobile data
+        and try again.</p>
+      <div class="hero-actions">
+        <button type="button" class="btn btn-primary btn-lg" data-reload>Try again</button>
+        <a class="btn btn-ghost btn-lg" href="/">Home</a>
+      </div>
+    </div>
+  </main>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

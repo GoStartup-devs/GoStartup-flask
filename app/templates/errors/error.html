@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}{{ code }} {{ title }}{% endblock %}
+{% block band_title %}{{ title }}{% endblock %}
+{% block content %}
+{% set error_icon = {400: 'info', 403: 'lock', 404: 'search', 405: 'info', 500: 'bolt'}.get(code, 'info') %}
+<div class="error-sheet">
+  <span class="empty-state-icon">{{ ui.icon(error_icon, 30) }}</span>
+  <p class="error-code" aria-hidden="true">{{ code }}</p>
+  <h2 class="error-title">{{ title }}</h2>
+  <p class="error-message">{{ message }}</p>
+  <div class="hero-actions">
+    <a class="btn btn-primary btn-lg" href="{{ url_for('main.index') }}">{{ ui.icon('home', 20) }}Back to home</a>
+    <a class="btn btn-ghost btn-lg js-only" href="{{ url_for('main.index') }}" data-back>{{ ui.icon('arrow-left', 20) }}Go back</a>
+  </div>
+  <nav class="error-links" aria-label="Suggested pages">
+    <span class="text-muted">You may be looking for:</span>
+    {% if current_user %}
+    <a href="{{ url_for('main.dashboard') }}">Dashboard</a>
+    {% elif code == 403 %}
+    <a href="{{ url_for('auth.login') }}">Sign in</a>
+    {% endif %}
+    <a href="{{ url_for('projects.list') }}">Projects</a>
+    <a href="{{ url_for('skills.catalog') }}">Skills</a>
+    <a href="{{ url_for('insights.index') }}">Insights</a>
+  </nav>
+</div>
+{% endblock %}

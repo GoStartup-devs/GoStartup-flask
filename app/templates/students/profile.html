@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% set full_name = student.first_name ~ ' ' ~ student.last_name %}
+{% block title %}My profile{% endblock %}
+{% block band_class %}app-band--curved app-band--tall{% endblock %}
+{% block band_title %}Profile{% endblock %}
+{% block band_hero %}
+<div class="profile-head">
+  <div class="avatar-xl"><span aria-hidden="true">{{ full_name|initials }}</span><a class="avatar-edit" href="#info" aria-label="Edit my information">{{ ui.icon('edit', 24) }}</a></div>
+  <p class="profile-head__name">{{ full_name }}</p>
+  <p class="profile-head__meta">Student #{{ student.student_id }}{% if student.birth_date %} &middot; {{ student.birth_date|age }} years old{% endif %}</p>
+  <p class="profile-head__sub">{{ student.email }}</p>
+</div>
+{% endblock %}
+{% block content %}
+{% set my_skill_ids = skills|map(attribute='skill_id')|list %}
+<dl class="profile-stats overlap">
+  <div class="profile-stat"><dt>Skills</dt><dd>{{ skills|length }}</dd></div>
+  <div class="profile-stat"><dt>Endorsements</dt><dd>{{ stats.endorsements }}</dd></div>
+  <div class="profile-stat"><dt>Projects created</dt><dd>{{ stats.created_projects }}</dd></div>
+  <div class="profile-stat"><dt>Teams</dt><dd>{{ stats.teams }}</dd></div>
+  <div class="profile-stat"><dt><a href="{{ url_for('applications.mine') }}">Applications</a></dt><dd>{{ stats.applications }}</dd></div>
+</dl>
+
+<div class="layout-sidebar layout-sidebar-left">
+  <aside class="layout-aside">
+    <nav class="card profile-menu" aria-label="Profile sections">
+      <ul class="menu-list">
+        <li><a class="menu-list__item" href="#info"><span class="menu-list__icon">{{ ui.icon('edit', 26) }}</span><span class="menu-list__label">Edit info</span>{{ ui.icon('chevron-right', 22, cls='chev') }}</a></li>
+        <li><a class="menu-list__item" href="#skills"><span class="menu-list__icon">{{ ui.icon('layers', 26) }}</span><span class="menu-list__label">Skills</span>{{ ui.icon('chevron-right', 22, cls='chev') }}</a></li>
+        <li><a class="menu-list__item" href="#interests"><span class="menu-list__icon">{{ ui.icon('star', 26) }}</span><span class="menu-list__label">Interests</span>{{ ui.icon('chevron-right', 22, cls='chev') }}</a></li>
+        <li><a class="menu-list__item" href="#endorsements"><span class="menu-list__icon">{{ ui.icon('award', 26) }}</span><span class="menu-list__label">Endorsements</span>{{ ui.icon('chevron-right', 22, cls='chev') }}</a></li>
+        <li><a class="menu-list__item" href="{{ url_for('notifications.list') }}"><span class="menu-list__icon">{{ ui.icon('bell', 26) }}</span><span class="menu-list__label">Notifications</span>{{ ui.icon('chevron-right', 22, cls='chev') }}</a></li>
+        <li><a class="menu-list__item" href="{{ url_for('students.view', student_id=student.student_id) }}"><span class="menu-list__icon">{{ ui.icon('eye', 26) }}</span><span class="menu-list__label">Public profile</span>{{ ui.icon('chevron-right', 22, cls='chev') }}</a></li>
+        <li>
+          <form method="post" action="{{ url_for('auth.logout') }}">
+            {{ ui.csrf_field() }}
+            <button type="submit" class="menu-list__item menu-list__item--danger"><span class="menu-list__icon">{{ ui.icon('log-out', 26) }}</span><span class="menu-list__label">Sign out</span>{{ ui.icon('chevron-right', 22, cls='chev') }}</button>
+          </form>
+        </li>
+      </ul>
+    </nav>
+    <a class="action-tile action-tile--brand" href="{{ url_for('projects.list', matching=1, sort='match') }}">
+      <span class="action-tile__icon">{{ ui.icon('sparkle', 30) }}</span>
+      <span class="action-tile__body"><span class="action-tile__title">Projects I qualify for</span><span class="action-tile__sub">Sorted by match score</span></span>
+      <span class="action-tile__arrow">{{ ui.icon('arrow-right', 22) }}</span>
+    </a>
+  </aside>
+
+  <div class="layout-main">
+    {# Skills #}
+    <section class="card" id="skills" aria-labelledby="skills-title">
+      <div class="section-head">
+        <h2 id="skills-title">Skills</h2>
+        <p class="section-sub">{{ skills|length|plural('skill') }} &middot; your levels decide which projects you match</p>
+      </div>
+
+      {% if skills %}
+      <ul class="skill-rows">
+        {% for s in skills %}
+        <li class="list-card skill-row">
+          <span class="list-card__icon" aria-hidden="true">{{ ui.icon('layers', 26) }}</span>
+          <div class="list-card__body">
+            <span class="list-card__title">{{ s.skill_name }}</span>
+            <span class="list-card__sub">{{ s.category }}{% if s.parent_skill_name %} &middot; Sub-skill of {{ s.parent_skill_name }}{% endif %}</span>
+            <span class="count-pill{% if not s.endorsement_count %} is-zero{% endif %} text-small">{{ ui.icon('award', 16) }}{{ s.endorsement_count|plural('endorsement') }}</span>
+          </div>
+          <div class="skill-row__level">{{ ui.proficiency_meter(s.proficiency) }}</div>
+          <div class="skill-row__controls">
+            <form class="inline-form" method="post" action="{{ url_for('students.save_skill') }}">
+              {{ ui.csrf_field() }}
+              <input type="hidden" name="skill_id" value="{{ s.skill_id }}">
+              <label class="sr-only" for="level-{{ s.skill_id }}">Level for {{ s.skill_name }}</label>
+              <select class="form-control form-control-sm" id="level-{{ s.skill_id }}" name="proficiency" data-autosubmit>
+                {% for n in range(1, 6) %}
+                <option value="{{ n }}"{% if n == s.proficiency %} selected{% endif %}>{{ n }} - {{ n|proficiency_label }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn btn-secondary btn-sm autosubmit-fallback">Save</button>
+            </form>
+            {{ ui.post_button(url_for('students.delete_skill', skill_id=s.skill_id), 'Remove', variant='danger-ghost', confirm='Remove this skill? Its endorsements will be removed too.') }}
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      {{ ui.empty_state('You have not added any skills yet. Add your first skill below: open projects that need it will show up in your notifications.') }}
+      {% endif %}
+
+      <div class="add-panel">
+        <h3 class="add-panel-title">{{ ui.icon('plus', 20) }}Add or update a skill</h3>
+        <form class="form" method="post" action="{{ url_for('students.save_skill') }}">
+          {{ ui.csrf_field() }}
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="new-skill">Skill</label>
+              <select class="form-control" id="new-skill" name="skill_id" required aria-describedby="new-skill-hint">
+                <option value="">Choose a skill...</option>
+                {% for group in all_skills|groupby('category') %}
+                <optgroup label="{{ group.grouper }}">
+                  {% for o in group.list %}
+                  <option value="{{ o.skill_id }}">{{ o.skill_name }}{% if o.parent_skill_name %} ({{ o.parent_skill_name }}){% endif %}{% if o.skill_id in my_skill_ids %} - in your profile{% endif %}</option>
+                  {% endfor %}
+                </optgroup>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-group form-group-auto">
+              <label class="form-label" for="new-proficiency">Level</label>
+              <select class="form-control" id="new-proficiency" name="proficiency">
+                {% for n in range(1, 6) %}
+                <option value="{{ n }}"{% if n == 3 %} selected{% endif %}>{{ n }} - {{ n|proficiency_label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-group form-group-button">
+              <button type="submit" class="btn btn-primary btn-lg">{{ ui.icon('plus', 20) }}Add skill</button>
+            </div>
+          </div>
+          <p class="form-hint" id="new-skill-hint">Adding a skill or raising a level can match you with open projects: the database notifies you automatically. Choosing a skill you already have updates its level.</p>
+        </form>
+      </div>
+    </section>
+
+    {# Interests #}
+    <section class="card" id="interests" aria-labelledby="interests-title">
+      <div class="section-head">
+        <h2 id="interests-title">Interests</h2>
+        <p class="section-sub">{{ interests|length|plural('topic') }} you would like to work on</p>
+      </div>
+      {% if interests %}
+      <ul class="chip-list mb-2">
+        {% for interest in interests %}
+        <li class="chip chip-interest">
+          <span>{{ interest }}</span>
+          <form class="inline-form" method="post" action="{{ url_for('students.delete_interest') }}">
+            {{ ui.csrf_field() }}
+            <input type="hidden" name="interest" value="{{ interest }}">
+            <button type="submit" class="chip-remove" aria-label="Remove interest {{ interest }}" title="Remove">{{ ui.icon('x', 14) }}</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="text-muted">No interests yet. Add a few topics, for example Robotics or FinTech.</p>
+      {% endif %}
+      <form method="post" action="{{ url_for('students.add_interest') }}">
+        {{ ui.csrf_field() }}
+        <label class="sr-only" for="interest">New interest</label>
+        <div class="input-group">
+          <input class="form-control" type="text" id="interest" name="interest" maxlength="50" required placeholder="Add an interest, e.g. Robotics">
+          <button type="submit" class="btn btn-outline">{{ ui.icon('plus', 18) }}Add</button>
+        </div>
+      </form>
+    </section>
+
+    {# Endorsements received #}
+    <section id="endorsements" aria-labelledby="endorsements-title">
+      <div class="section-head">
+        <h2 id="endorsements-title">Endorsements</h2>
+        <p class="section-sub">{{ endorsements|length|plural('endorsement') }} from faculty members</p>
+      </div>
+      {% if endorsements %}
+      <ul class="list-group">
+        {% for e in endorsements %}
+        <li class="list-group__item">
+          <span class="icon-circle icon-circle--blue" aria-hidden="true">{{ e.faculty_name|initials }}</span>
+          <span class="list-group__body">
+            <span class="list-group__title list-group__title--wrap">{{ e.faculty_name }}</span>
+            <span class="list-group__sub">endorsed your {{ e.skill_name }} skill{% if e.department %} &middot; {{ e.department }}{% endif %}</span>
+          </span>
+          <span class="list-group__aside text-small text-muted"><time datetime="{{ e.endorsed_on|fmt_date('iso') }}">{{ e.endorsed_on|fmt_date }}</time></span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      {{ ui.empty_state('No endorsements yet. Faculty members can endorse the skills listed on your public profile.') }}
+      {% endif %}
+    </section>
+
+    {# Personal information #}
+    <section class="card" id="info" aria-labelledby="info-title">
+      <div class="section-head">
+        <h2 id="info-title">Edit info</h2>
+        <p class="section-sub">Your name and birth date</p>
+      </div>
+      <form class="form" method="post" action="{{ url_for('students.update_info') }}">
+        {{ ui.csrf_field() }}
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="first_name">First name <span class="required" aria-hidden="true">*</span></label>
+            <input class="form-control" type="text" id="first_name" name="first_name" value="{{ student.first_name }}" maxlength="30" required autocomplete="given-name">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="last_name">Last name <span class="required" aria-hidden="true">*</span></label>
+            <input class="form-control" type="text" id="last_name" name="last_name" value="{{ student.last_name }}" maxlength="30" required autocomplete="family-name">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="birth_date">Birth date <span class="required" aria-hidden="true">*</span></label>
+            <input class="form-control" type="date" id="birth_date" name="birth_date" value="{{ student.birth_date|fmt_date('iso') if student.birth_date else '' }}" min="1900-01-01" max="{{ today|fmt_date('iso') }}" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="email-readonly">AUI email</label>
+            <input class="form-control" type="email" id="email-readonly" value="{{ student.email }}" readonly aria-describedby="email-readonly-hint">
+            <p class="form-hint" id="email-readonly-hint">Your sign-in identifier; it cannot be changed.</p>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary btn-lg">Save changes</button>
+        </div>
+      </form>
+    </section>
+
+    {# Level scale legend #}
+    <section class="card card-flat" aria-labelledby="scale-title">
+      <h2 class="card-heading mb-2" id="scale-title">{{ ui.icon('info', 22) }}Proficiency scale</h2>
+      <ul class="level-scale">
+        {% for n in range(1, 6) %}
+        <li><span>{{ n }} - {{ n|proficiency_label }}</span>{{ ui.proficiency_meter(n, show_label=false) }}</li>
+        {% endfor %}
+      </ul>
+      <p class="form-hint mt-2">A project requirement is met when your level is at least its minimum level.</p>
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% from "projects/_project_card.html" import project_card %}
+{% from "projects/_icons.html" import icon %}
+
+{% block title %}Dashboard{% endblock %}
+{% block body_class %}project-page dash-page dash-page-student{% endblock %}
+{% block band_class %}app-band--tall{% endblock %}
+{% block band_title %}Home{% endblock %}
+{% block band_hero %}
+<div class="greeting">
+  <p class="greeting__hello" data-greeting>Hello,</p>
+  <p class="greeting__name">{{ student.first_name }} {{ student.last_name }}</p>
+  <p class="greeting__meta">Student #{{ student.student_id }} &middot; {{ stats.skills|plural('skill') }} &middot; {{ stats.endorsements|plural('endorsement') }}</p>
+</div>
+<div class="story-row" aria-label="{{ 'My teams' if my_teams else 'Quick filters' }}">
+  {% for t in my_teams %}
+  <a class="story" href="{{ url_for('projects.detail', project_id=t.project_id, _anchor='teams') }}" title="{{ t.team_name }} ({{ t.title }})">
+    <span class="story__ring"><span class="story__inner">{{ t.team_name|initials }}</span></span>
+    <span class="story__label">{{ t.team_name }}</span>
+  </a>
+  {% else %}
+  <a class="story" href="{{ url_for('projects.list', matching=1, sort='match') }}"><span class="story__ring"><span class="story__inner">{{ icon('sparkle', 26) }}</span></span><span class="story__label">My matches</span></a>
+  <a class="story" href="{{ url_for('projects.list', project_type='startup') }}"><span class="story__ring"><span class="story__inner">{{ icon('rocket', 26) }}</span></span><span class="story__label">Startups</span></a>
+  <a class="story" href="{{ url_for('projects.list', project_type='student') }}"><span class="story__ring"><span class="story__inner">{{ icon('graduation', 26) }}</span></span><span class="story__label">Course projects</span></a>
+  <a class="story" href="{{ url_for('projects.list', sort='deadline') }}"><span class="story__ring"><span class="story__inner">{{ icon('clock', 26) }}</span></span><span class="story__label">Closing soon</span></a>
+  <a class="story" href="{{ url_for('skills.catalog') }}"><span class="story__ring"><span class="story__inner">{{ icon('layers', 26) }}</span></span><span class="story__label">Skills</span></a>
+  {% endfor %}
+</div>
+{% endblock %}
+
+{% block content %}
+{% set type_circle = {'match': 'brand', 'application': 'blue', 'team': 'orange', 'system': 'slate'} %}
+{% set type_icon = {'match': 'sparkle', 'application': 'send', 'team': 'users', 'system': 'bell'} %}
+<div class="container project-page dash-page">
+
+  {# ------------------------------------------------------------ hero card #}
+  <section class="hero-card overlap dash-hero-card" aria-labelledby="hero-caption">
+    <div class="hero-card__head">
+      <span class="pill-label"><span class="status-dot status-dot--pending"></span>My applications</span>
+      <a class="round-icon-btn" href="{{ url_for('applications.mine') }}" aria-label="Open my applications">{{ icon('send', 20) }}</a>
+    </div>
+    <p class="hero-card__caption" id="hero-caption">Pending applications</p>
+    <p class="big-number">{{ stats.pending_applications }}<span class="big-number__unit">{{ ' pending' }}</span></p>
+    <div class="hero-card__foot">
+      <p class="dash-hero-card__line">
+        <strong>{{ stats.accepted_applications }}</strong> accepted &middot;
+        <strong>{{ stats.my_teams }}</strong> {{ 'team' if stats.my_teams == 1 else 'teams' }} &middot;
+        <strong>{{ stats.my_projects }}</strong> {{ 'project' if stats.my_projects == 1 else 'projects' }} created
+      </p>
+      <a class="btn btn-dark" href="{{ url_for('projects.list', sort='match') }}">Find projects{{ icon('arrow-right', 18) }}</a>
+    </div>
+  </section>
+
+  {# ------------------------------------------------------------ quick actions #}
+  <nav class="quick-actions" aria-label="Quick actions">
+    <a class="quick-action" href="{{ url_for('projects.list') }}">
+      <span class="quick-action__circle">{{ icon('folder', 28) }}</span>
+      <span class="quick-action__label">Browse projects</span>
+    </a>
+    <a class="quick-action" href="{{ url_for('projects.new') }}">
+      <span class="quick-action__circle">{{ icon('plus', 28) }}</span>
+      <span class="quick-action__label">New project</span>
+    </a>
+    <a class="quick-action" href="{{ url_for('applications.mine') }}">
+      <span class="quick-action__circle">{{ icon('send', 28) }}</span>
+      <span class="quick-action__label">My applications</span>
+    </a>
+    <a class="quick-action" href="{{ url_for('notifications.list') }}">
+      <span class="quick-action__circle">
+        {{ icon('bell', 28) }}
+        {% if stats.unread_notifications %}<span class="badge-count">{{ stats.unread_notifications if stats.unread_notifications <= 9 else '9+' }}<span class="sr-only"> unread notifications</span></span>{% endif %}
+      </span>
+      <span class="quick-action__label">Notifications</span>
+    </a>
+    <a class="quick-action" href="{{ url_for('students.profile', _anchor='skills') }}">
+      <span class="quick-action__circle">{{ icon('layers', 28) }}</span>
+      <span class="quick-action__label">My skills</span>
+    </a>
+    <a class="quick-action" href="{{ url_for('insights.index') }}">
+      <span class="quick-action__circle">{{ icon('chart', 28) }}</span>
+      <span class="quick-action__label">Insights</span>
+    </a>
+  </nav>
+
+  {# ------------------------------------------------------------ recommended #}
+  <section class="dash-section" id="recommended" aria-labelledby="rec-title">
+    <div class="section-head">
+      <h2 id="rec-title">Recommended for you</h2>
+        <p class="section-sub">{{ recommended|length|plural('matching project') }}</p>
+      <a class="see-all" href="{{ url_for('projects.list', matching=1, sort='match') }}">See all</a>
+    </div>
+    {% if recommended %}
+    <div class="grid grid-auto">
+      {% for p in recommended %}
+      {{ project_card(p, show_match=true) }}
+      {% endfor %}
+    </div>
+    {% elif stats.skills == 0 %}
+    {{ ui.empty_state("Add skills to your profile to get recommendations.", url_for('students.profile', _anchor='skills'), "Add skills") }}
+    {% else %}
+    {{ ui.empty_state("No new recommendations right now: you already applied to or joined every open project that matches your skills.", url_for('projects.list'), "Browse all projects") }}
+    {% endif %}
+  </section>
+
+  <div class="dash-columns">
+    {# ---------------------------------------------------------- notifications #}
+    <section class="dash-section" id="notifications" aria-labelledby="notif-title">
+      <div class="section-head">
+        <h2 id="notif-title">Recent notifications</h2>
+          <p class="section-sub">{{ stats.unread_notifications|plural('unread notification') }}</p>
+        <a class="see-all" href="{{ url_for('notifications.list') }}">See all</a>
+      </div>
+      {% if recent_notifications %}
+      <ul class="list-group dash-notif-list">
+        {% for n in recent_notifications %}
+        <li class="list-group__item{% if not n.is_read %} is-unread{% endif %}">
+          <span class="icon-circle icon-circle--{{ type_circle.get(n.type, 'slate') }}">{{ icon(type_icon.get(n.type, 'bell'), 22) }}</span>
+          <div class="list-group__body">
+            <p class="list-group__title list-group__title--wrap">{{ n.content or 'Notification' }}</p>
+            <p class="list-group__sub">
+              {{ ui.status_badge(n.type) }} {{ n.created_at|ago }}
+              {% if n.related_project_id %}&middot; <a href="{{ url_for('projects.detail', project_id=n.related_project_id) }}">{{ n.project_title or 'View project' }}</a>{% endif %}
+            </p>
+          </div>
+          {% if not n.is_read %}
+          <div class="list-group__aside"><span class="unread-dot" title="Unread"></span><span class="sr-only">Unread</span></div>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      {{ ui.empty_state("No notifications yet. Matches, application updates and endorsements will show up here.") }}
+      {% endif %}
+    </section>
+
+    <div>
+      {# -------------------------------------------------------- my projects #}
+      <section class="dash-section" id="my-projects" aria-labelledby="myp-title">
+        <div class="section-head">
+          <h2 id="myp-title">My projects</h2>
+            <p class="section-sub">{{ my_projects|length|plural('project') }} you created</p>
+          <a class="see-all" href="{{ url_for('projects.new') }}">New project</a>
+        </div>
+        {% if my_projects %}
+        <div class="dash-cards">
+          {% for p in my_projects %}
+          <a class="list-card" href="{{ url_for('projects.manage', project_id=p.project_id) }}">
+            <span class="list-card__icon">{{ icon('rocket' if p.project_type == 'startup' else 'graduation', 26) }}</span>
+            <span class="list-card__body">
+              <span class="list-card__title">{{ p.title }}</span>
+              <span class="list-card__sub">
+                {{ p.pending_count|plural('pending application') }}
+                &middot; {{ p.notified_count|plural('student') }} notified
+                &middot; {{ p.member_count|plural('member') }} in {{ p.team_count|plural('team') }}
+              </span>
+              <span class="list-card__sub dash-card-status">{{ ui.status_badge(p.status) }} {{ p.deadline|deadline_label }}</span>
+            </span>
+            <span class="chev">{{ icon('chevron-right', 20) }}</span>
+          </a>
+          {% endfor %}
+        </div>
+        {% else %}
+        {{ ui.empty_state("You have not published a project yet. Describe your idea and the skills you need: matching students are notified automatically.", url_for('projects.new'), "Create a project") }}
+        {% endif %}
+      </section>
+
+      {# -------------------------------------------------------- my teams #}
+      <section class="dash-section" id="my-teams" aria-labelledby="teams-title">
+        <div class="section-head">
+          <h2 id="teams-title">My teams</h2>
+            <p class="section-sub">{{ my_teams|length|plural('team') }}</p>
+        </div>
+        {% if my_teams %}
+        <ul class="list-group">
+          {% for t in my_teams %}
+          <li class="list-group__item">
+            <span class="icon-circle icon-circle--{{ ['brand', 'orange', 'blue', 'pink'][loop.index0 % 4] }}">{{ t.team_name|initials }}</span>
+            <div class="list-group__body">
+              <p class="list-group__title"><a href="{{ url_for('projects.detail', project_id=t.project_id, _anchor='teams') }}">{{ t.team_name }}</a>{% if t.is_owner %} <span class="badge badge-primary">Owner</span>{% endif %}</p>
+              <p class="list-group__sub">{{ t.title }} &middot; {{ t.role }} &middot; since {{ t.joined_at|fmt_date }}</p>
+            </div>
+            <div class="list-group__aside">{{ ui.status_badge(t.project_status) }}</div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        {{ ui.empty_state("You are not in a team yet. When a project owner accepts your application, your team appears here.") }}
+        {% endif %}
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/projects.js') }}"></script>
+{% endblock %}

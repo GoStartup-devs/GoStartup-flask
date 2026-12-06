@@ -1,0 +1,193 @@
+{% import "_macros.html" as ui %}
+{#- Band navigation pill (desktop) -#}
+{% macro nav_link(endpoint_name, label, icon_name, active=false) -%}
+<a class="nav-link{% if active %} active{% endif %}" href="{{ url_for(endpoint_name) }}"{% if active %} aria-current="page"{% endif %}>{{ ui.icon(icon_name, 18) }}<span>{{ label }}</span></a>
+{%- endmacro %}
+{#- Drawer row -#}
+{% macro drawer_link(url, label, icon_name, active=false) -%}
+<li><a class="menu-list__item{% if active %} active{% endif %}" href="{{ url }}"{% if active %} aria-current="page"{% endif %}><span class="menu-list__icon">{{ ui.icon(icon_name, 24) }}</span><span class="menu-list__label">{{ label }}</span>{{ ui.icon('chevron-right', 20, cls='chev') }}</a></li>
+{%- endmacro %}
+{#- Bottom tab bar slot (phones) -#}
+{% macro tab_link(url, label, icon_name, active=false) -%}
+<a class="tabbar__item{% if active %} is-active{% endif %}" href="{{ url }}"{% if active %} aria-current="page"{% endif %}>{{ ui.icon(icon_name, 26) }}<span class="tabbar__label">{{ label }}</span></a>
+{%- endmacro %}
+{% set ep = request.endpoint or '' %}
+{% set kind = current_user.kind if current_user else 'visitor' %}
+{% set unread = unread_count or 0 %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="description" content="GoStartup matches AUI students with student projects and startups based on their skills.">
+  <meta name="theme-color" content="#6b26ff">
+  {#- Installable app (PWA): manifest, home-screen icons, service worker -#}
+  <meta name="application-name" content="GoStartup">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="GoStartup">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="gostartup-sw" content="{{ url_for('pwa.service_worker') }}">
+  <title>{% block title %}GoStartup{% endblock %} | GoStartup</title>
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/logo.svg') }}">
+  <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='img/icons/icon-192.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/icons/apple-touch-icon.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/projects.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <a class="skip-link" href="#main-content">Skip to content</a>
+
+  <header class="app-band navbar {% block band_class %}{% endblock %}">
+    <div class="app-band__bar container">
+      <a class="band-brand navbar-brand" href="{{ url_for('main.dashboard') if current_user else url_for('main.index') }}" aria-label="GoStartup home">
+        <img src="{{ url_for('static', filename='img/logo-light.svg') }}" alt="" width="36" height="36">
+        <span>GoStartup</span>
+      </a>
+
+      <nav class="band-nav navbar-links" aria-label="Main">
+        {% if kind == 'student' %}
+        {{ nav_link('main.dashboard', 'Dashboard', 'home', ep == 'main.dashboard') }}
+        {{ nav_link('projects.list', 'Projects', 'folder', ep.startswith('projects.')) }}
+        {{ nav_link('applications.mine', 'My applications', 'send', ep.startswith('applications.')) }}
+        {{ nav_link('students.directory', 'Students', 'users', ep in ['students.directory', 'students.view']) }}
+        {{ nav_link('skills.catalog', 'Skills', 'layers', ep.startswith('skills.')) }}
+        {{ nav_link('insights.index', 'Insights', 'chart', ep.startswith('insights.')) }}
+        {% elif kind == 'faculty' %}
+        {{ nav_link('main.dashboard', 'Dashboard', 'home', ep == 'main.dashboard') }}
+        {{ nav_link('projects.list', 'Projects', 'folder', ep.startswith('projects.')) }}
+        {{ nav_link('students.directory', 'Students', 'users', ep.startswith('students.')) }}
+        {{ nav_link('skills.catalog', 'Skills', 'layers', ep.startswith('skills.')) }}
+        {{ nav_link('insights.index', 'Insights', 'chart', ep.startswith('insights.')) }}
+        {% else %}
+        {{ nav_link('projects.list', 'Projects', 'folder', ep.startswith('projects.')) }}
+        {{ nav_link('skills.catalog', 'Skills', 'layers', ep.startswith('skills.')) }}
+        {{ nav_link('insights.index', 'Insights', 'chart', ep.startswith('insights.')) }}
+        {% endif %}
+      </nav>
+
+      <div class="band-actions navbar-right">
+        {% if kind == 'student' %}
+        <a class="band-icon-btn notif-bell{% if ep.startswith('notifications.') %} active{% endif %}" href="{{ url_for('notifications.list') }}"{% if ep.startswith('notifications.') %} aria-current="page"{% endif %}>
+          {{ ui.icon('bell', 24) }}
+          <span class="sr-only">Notifications, </span><span class="sr-only" id="nav-unread-text">{{ unread }} unread notifications</span>
+          <span id="nav-unread-badge" class="badge-count{% if not unread %} is-hidden{% endif %}" data-url="{{ url_for('api.unread_count') }}" aria-hidden="true">{{ '9+' if unread > 9 else unread }}</span>
+        </a>
+        <a class="band-icon-btn{% if ep.startswith('applications.') %} active{% endif %}" href="{{ url_for('applications.mine') }}" aria-label="My applications">{{ ui.icon('send', 24) }}</a>
+        {% elif kind == 'faculty' %}
+        <a class="band-icon-btn{% if ep.startswith('students.') %} active{% endif %}" href="{{ url_for('students.directory') }}" aria-label="Students">{{ ui.icon('users', 24) }}</a>
+        {% else %}
+        <a class="btn btn-band btn-sm" href="{{ url_for('auth.login') }}">Sign in</a>
+        <a class="btn btn-band-outline btn-sm band-create" href="{{ url_for('auth.register') }}">Create account</a>
+        {% endif %}
+        <button class="band-icon-btn nav-toggle{% if kind == 'visitor' %} nav-toggle--phone{% endif %}" type="button" aria-controls="nav-drawer" aria-expanded="false" aria-label="Open menu">{{ ui.icon('grid', 24) }}</button>
+      </div>
+
+      <h1 class="band-title">{% block band_title %}{{ self.title() }}{% endblock %}</h1>
+    </div>
+
+    <div class="app-band__hero container">{% block band_hero %}{% endblock %}</div>
+
+    <div class="nav-drawer" id="nav-drawer">
+      {% if current_user %}
+      <div class="nav-drawer__head">
+        {{ ui.avatar(current_user.name) }}
+        <div class="min-w-0">
+          <strong>{{ current_user.name }}</strong>
+          <span>{{ current_user.email }}</span>
+        </div>
+        {% if kind == 'faculty' %}<span class="badge badge-faculty">Faculty</span>{% endif %}
+      </div>
+      {% endif %}
+      <ul class="menu-list">
+        {% if kind == 'student' %}
+        {{ drawer_link(url_for('main.dashboard'), 'Dashboard', 'home', ep == 'main.dashboard') }}
+        {{ drawer_link(url_for('projects.list'), 'Projects', 'folder', ep == 'projects.list') }}
+        {{ drawer_link(url_for('projects.new'), 'New project', 'plus', ep == 'projects.new') }}
+        {{ drawer_link(url_for('applications.mine'), 'My applications', 'send', ep.startswith('applications.')) }}
+        {{ drawer_link(url_for('notifications.list'), 'Notifications', 'bell', ep.startswith('notifications.')) }}
+        {{ drawer_link(url_for('students.profile'), 'My profile', 'user', ep == 'students.profile') }}
+        {{ drawer_link(url_for('students.directory'), 'Students', 'users', ep in ['students.directory', 'students.view']) }}
+        {{ drawer_link(url_for('skills.catalog'), 'Skills', 'layers', ep.startswith('skills.')) }}
+        {{ drawer_link(url_for('insights.index'), 'Insights', 'chart', ep.startswith('insights.')) }}
+        {% elif kind == 'faculty' %}
+        {{ drawer_link(url_for('main.dashboard'), 'Dashboard', 'home', ep == 'main.dashboard') }}
+        {{ drawer_link(url_for('students.directory'), 'Students', 'users', ep.startswith('students.')) }}
+        {{ drawer_link(url_for('projects.list'), 'Projects', 'folder', ep.startswith('projects.')) }}
+        {{ drawer_link(url_for('skills.catalog'), 'Skills', 'layers', ep.startswith('skills.')) }}
+        {{ drawer_link(url_for('insights.index'), 'Insights', 'chart', ep.startswith('insights.')) }}
+        {% else %}
+        {{ drawer_link(url_for('main.index'), 'Home', 'home', ep == 'main.index') }}
+        {{ drawer_link(url_for('projects.list'), 'Projects', 'folder', ep.startswith('projects.')) }}
+        {{ drawer_link(url_for('skills.catalog'), 'Skills', 'layers', ep.startswith('skills.')) }}
+        {{ drawer_link(url_for('insights.index'), 'Insights', 'chart', ep.startswith('insights.')) }}
+        {{ drawer_link(url_for('auth.login'), 'Sign in', 'user', ep == 'auth.login') }}
+        {{ drawer_link(url_for('auth.register'), 'Create account', 'plus', ep == 'auth.register') }}
+        {% endif %}
+      </ul>
+      {#- Shown by app.js only when the browser offers to install the app -#}
+      <button type="button" class="menu-list__item install-app" data-install-app hidden><span class="menu-list__icon">{{ ui.icon('plus', 24) }}</span><span class="menu-list__label">Install the app</span></button>
+      {% if current_user %}
+      <div class="nav-drawer__sep" role="separator"></div>
+      <form method="post" action="{{ url_for('auth.logout') }}">
+        {{ ui.csrf_field() }}
+        <button type="submit" class="menu-list__item menu-list__item--danger"><span class="menu-list__icon">{{ ui.icon('log-out', 24) }}</span><span class="menu-list__label">Sign out</span></button>
+      </form>
+      {% endif %}
+    </div>
+  </header>
+
+  <main class="main app-main container" id="main-content" tabindex="-1">
+    <div class="container">{{ ui.flash_messages() }}</div>
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="" width="32" height="32">
+        <div>
+          <strong>GoStartup</strong>
+          <span>Skills, projects and teams for AUI students.</span>
+        </div>
+      </div>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="{{ url_for('projects.list') }}">Projects</a>
+        <a href="{{ url_for('skills.catalog') }}">Skill catalog</a>
+        <a href="{{ url_for('insights.index') }}">Insights</a>
+        {% if current_user %}
+        <a href="{{ url_for('students.directory') }}">Students</a>
+        {% else %}
+        <a href="{{ url_for('auth.login') }}">Sign in</a>
+        {% endif %}
+      </nav>
+      <p class="footer-note">CSC 3326 Database Systems &middot; Team 11 &middot; Al Akhawayn University &middot; Prototype built with Flask and PostgreSQL</p>
+    </div>
+  </footer>
+
+  <nav class="tabbar" aria-label="Quick navigation">
+    {% if kind == 'student' %}
+    {{ tab_link(url_for('main.dashboard'), 'Home', 'home', ep == 'main.dashboard') }}
+    {{ tab_link(url_for('projects.list'), 'Projects', 'folder', ep.startswith('projects.')) }}
+    {{ tab_link(url_for('applications.mine'), 'Applications', 'send', ep.startswith('applications.')) }}
+    {{ tab_link(url_for('students.profile'), 'Profile', 'user', ep == 'students.profile') }}
+    {% elif kind == 'faculty' %}
+    {{ tab_link(url_for('main.dashboard'), 'Home', 'home', ep == 'main.dashboard') }}
+    {{ tab_link(url_for('students.directory'), 'Students', 'users', ep.startswith('students.')) }}
+    {{ tab_link(url_for('projects.list'), 'Projects', 'folder', ep.startswith('projects.')) }}
+    {{ tab_link(url_for('skills.catalog'), 'Skills', 'layers', ep.startswith('skills.')) }}
+    {% else %}
+    {{ tab_link(url_for('main.index'), 'Home', 'home', ep == 'main.index') }}
+    {{ tab_link(url_for('projects.list'), 'Projects', 'folder', ep.startswith('projects.')) }}
+    {{ tab_link(url_for('skills.catalog'), 'Skills', 'layers', ep.startswith('skills.')) }}
+    {{ tab_link(url_for('auth.login'), 'Sign in', 'user', ep in ['auth.login', 'auth.register']) }}
+    {% endif %}
+  </nav>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

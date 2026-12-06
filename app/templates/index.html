@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% from "projects/_project_card.html" import project_card %}
+{% block title %}Find your startup team{% endblock %}
+{% block body_class %}page-landing{% endblock %}
+{% block band_class %}app-band--curved app-band--tall{% endblock %}
+{% block band_title %}Which startup will you build next?{% endblock %}
+{% block band_hero %}
+{% set spotlight = featured[0] if featured else none %}
+<div class="landing-hero hero">
+  <div>
+    <p class="landing-eyebrow"><span class="badge">New</span>Matching runs inside PostgreSQL triggers</p>
+    <p class="hero-text">GoStartup connects AUI students with course projects and startup ideas. List what you can do, publish what you need, and get notified the moment your skill profile matches an open project.</p>
+    <div class="hero-actions">
+      <a class="btn btn-band btn-lg" href="{{ url_for('auth.login') }}">Sign in</a>
+      <a class="btn btn-band-outline btn-lg" href="{{ url_for('auth.register') }}">Create account{{ ui.icon('arrow-right', 20) }}</a>
+    </div>
+    <p class="landing-note">Just looking? <a href="{{ url_for('projects.list') }}">Browse open projects</a> without an account.</p>
+  </div>
+  <div class="landing-preview" aria-hidden="true">
+    <div class="hero-card">
+      <div class="hero-card__head">
+        <span class="pill-label">Open projects</span>
+        <span class="round-icon-btn">{{ ui.icon('bell', 22) }}</span>
+      </div>
+      <p class="hero-card__caption">Looking for teammates right now</p>
+      <span class="big-number">{{ '{:,}'.format(stats.open_projects or 0) }}<span class="big-number__unit">projects</span></span>
+      <div class="hero-card__foot">
+        <span class="text-small text-muted">
+          {% if spotlight %}Open project {{ spotlight.title }} matches your skill profile.{% else %}A new open project matches your skill profile.{% endif %}
+        </span>
+        <span class="btn btn-dark btn-sm">{{ ui.icon('arrow-right', 18) }}Browse</span>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<section class="overlap landing-section" aria-label="GoStartup in numbers">
+  <ul class="stat-tiles tile-grid">
+    <li class="action-tile action-tile--brand">
+      <span class="action-tile__icon">{{ ui.icon('users', 30) }}</span>
+      <span class="action-tile__body"><span class="action-tile__title">{{ '{:,}'.format(stats.students or 0) }}</span><span class="action-tile__sub">Students with a skill profile</span></span>
+    </li>
+    <li>
+      <a class="action-tile action-tile--blue" href="{{ url_for('projects.list') }}">
+        <span class="action-tile__icon">{{ ui.icon('folder', 30) }}</span>
+        <span class="action-tile__body"><span class="action-tile__title">{{ '{:,}'.format(stats.open_projects or 0) }}</span><span class="action-tile__sub">Open projects of {{ '{:,}'.format(stats.projects or 0) }}</span></span>
+        <span class="action-tile__arrow">{{ ui.icon('arrow-right', 22) }}</span>
+      </a>
+    </li>
+    <li class="action-tile action-tile--pink">
+      <span class="action-tile__icon">{{ ui.icon('send', 30) }}</span>
+      <span class="action-tile__body"><span class="action-tile__title">{{ '{:,}'.format(stats.applications or 0) }}</span><span class="action-tile__sub">Applications sent</span></span>
+    </li>
+    <li class="action-tile action-tile--orange">
+      <span class="action-tile__icon">{{ ui.icon('award', 30) }}</span>
+      <span class="action-tile__body"><span class="action-tile__title">{{ '{:,}'.format(stats.teams or 0) }}</span><span class="action-tile__sub">Teams formed</span></span>
+    </li>
+  </ul>
+  <p class="section-sub mt-2 text-center">{{ stats.faculty }} faculty members and {{ stats.organizations }} partner organizations sponsor projects across {{ stats.skills }} skills.</p>
+</section>
+
+<section class="landing-section" id="how-it-works" aria-labelledby="how-title">
+  <div class="section-head">
+    <h2 id="how-title">How matching works</h2>
+    <p class="section-sub">From skills to teammates, automatically: the database does the matching.</p>
+  </div>
+  <ol class="tile-grid">
+    <li class="grid-tile grid-tile--brand">
+      <span class="grid-tile__step" aria-hidden="true">01</span>
+      <span class="grid-tile__circle">{{ ui.icon('user', 38) }}</span>
+      <h3 class="grid-tile__title">Build your skill profile</h3>
+      <p class="grid-tile__text">Add skills with a level from 1 (Beginner) to 5 (Expert).</p>
+      <span class="step-tag">student_skill</span>
+    </li>
+    <li class="grid-tile grid-tile--blue">
+      <span class="grid-tile__step" aria-hidden="true">02</span>
+      <span class="grid-tile__circle">{{ ui.icon('file', 38) }}</span>
+      <h3 class="grid-tile__title">Owners publish requirements</h3>
+      <p class="grid-tile__text">Each required skill has a minimum level and a mandatory flag.</p>
+      <span class="step-tag">project_<wbr>requirement</span>
+    </li>
+    <li class="grid-tile grid-tile--pink">
+      <span class="grid-tile__step" aria-hidden="true">03</span>
+      <span class="grid-tile__circle">{{ ui.icon('bolt', 38) }}</span>
+      <h3 class="grid-tile__title">A trigger finds the matches</h3>
+      <p class="grid-tile__text">At commit, PostgreSQL selects every student who qualifies.</p>
+      <span class="step-tag">trg_<wbr>requirement_<wbr>match</span>
+    </li>
+    <li class="grid-tile grid-tile--orange">
+      <span class="grid-tile__step" aria-hidden="true">04</span>
+      <span class="grid-tile__circle">{{ ui.icon('bell', 38) }}</span>
+      <h3 class="grid-tile__title">You get notified</h3>
+      <p class="grid-tile__text">A match notification links to the project, ready to apply.</p>
+      <span class="step-tag">notification</span>
+    </li>
+  </ol>
+  <div class="rule-box">
+    {{ ui.icon('info', 22) }}
+    <span><strong>The rule:</strong> a requirement is met when your level is at least the minimum. You qualify when every mandatory requirement and at least one requirement are met.</span>
+  </div>
+</section>
+
+<section class="landing-section" aria-labelledby="featured-title">
+  <div class="section-head">
+    <h2 id="featured-title">Open projects</h2>
+    <p class="section-sub">{{ featured|length|plural('project') }} looking for teammates</p>
+    <a class="see-all" href="{{ url_for('projects.list') }}">See all{{ ui.icon('chevron-right', 18) }}</a>
+  </div>
+  {% if featured %}
+  <div class="grid grid-auto">
+    {% for p in featured %}
+    {{ project_card(p, show_match=false) }}
+    {% endfor %}
+  </div>
+  {% else %}
+  {{ ui.empty_state('No open projects right now. Be the first to publish one.', url_for('auth.register'), 'Create an account') }}
+  {% endif %}
+</section>
+
+<section class="landing-section" aria-labelledby="skills-title">
+  <div class="section-head">
+    <h2 id="skills-title">Most common skills</h2>
+    <p class="section-sub">Skills held by the most students on campus</p>
+    <a class="see-all" href="{{ url_for('skills.catalog') }}">Catalog{{ ui.icon('chevron-right', 18) }}</a>
+  </div>
+  {% if top_skills %}
+  <ul class="chip-row skill-cloud">
+    {% for s in top_skills %}
+    <li><a class="chip-filter" href="{{ url_for('projects.list', skill_id=s.skill_id) }}" title="{{ s.category }}: projects that need {{ s.skill_name }}">{{ ui.icon('layers', 18) }}{{ s.skill_name }} <span class="chip-filter__count">{{ s.num_students|plural('student') }}</span></a></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="text-muted">The skill catalog is empty.</p>
+  {% endif %}
+</section>
+
+<section aria-label="Get started">
+  <a class="action-tile action-tile--brand" href="{{ url_for('auth.register') }}">
+    <span class="action-tile__icon">{{ ui.icon('rocket', 32) }}</span>
+    <span class="action-tile__body">
+      <span class="action-tile__title">Ready to find your team?</span>
+      <span class="action-tile__sub">Create your profile in a minute with your AUI email.</span>
+    </span>
+    <span class="action-tile__arrow">{{ ui.icon('arrow-right', 26) }}</span>
+  </a>
+</section>
+{% endblock %}

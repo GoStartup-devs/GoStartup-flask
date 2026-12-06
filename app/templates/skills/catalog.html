@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Skills{% endblock %}
+{% block band_class %}app-band--curved{% endblock %}
+{% block band_hero %}
+<p class="band-subtitle">{{ totals.skills }} skills in {{ totals.categories }} categories &middot; {{ totals.root_skills }} root skills and {{ totals.sub_skills }} sub-skills, indented under their parent.</p>
+{% if current_user and current_user.kind == 'student' %}
+<p class="mt-2"><a class="btn btn-band" href="{{ url_for('students.profile', _anchor='skills') }}">{{ ui.icon('plus', 18) }}Add skills to my profile</a></p>
+{% endif %}
+{% endblock %}
+{% block content %}
+{% if categories %}
+<nav aria-label="Jump to a category">
+  <ul class="chip-row">
+    {% for c in categories %}
+    <li><a class="chip-filter" href="#category-{{ loop.index }}">{{ c.category }} <span class="chip-filter__count">{{ c.skills|length }}</span></a></li>
+    {% endfor %}
+  </ul>
+</nav>
+
+<div class="catalog-columns">
+  {% for c in categories %}
+  <section class="card catalog-category" id="category-{{ loop.index }}" aria-labelledby="category-{{ loop.index }}-title">
+    <div class="card-header">
+      <h2 class="card-heading" id="category-{{ loop.index }}-title"><span class="icon-circle icon-circle--sm icon-circle--{{ ['brand', 'blue', 'orange', 'pink', 'slate'][loop.index0 % 5] }}" aria-hidden="true">{{ ui.icon('tree', 20) }}</span>{{ c.category }}</h2>
+      <span class="pct-pill">{{ c.skills|length|plural('skill') }}</span>
+    </div>
+    <ul class="skill-tree">
+      {% for s in c.skills %}
+      <li class="skill-node depth-{{ s.depth }}" style="--depth: {{ s.depth }}">
+        <div class="skill-node-main">
+          <span class="skill-node-name">{{ s.skill_name }}{% if s.depth > 0 %} <span class="badge badge-primary">Sub-skill</span>{% endif %}</span>
+          {% if s.depth > 0 %}<span class="skill-node-path" title="Position in the skill hierarchy">{{ s.path|replace(' > ', ' › ') }}</span>{% endif %}
+          <div class="skill-node-links">
+            <a href="{{ url_for('projects.list', skill_id=s.skill_id) }}" aria-label="Projects requiring {{ s.skill_name }}">Projects{{ ui.icon('chevron-right', 16) }}</a>
+            {% if current_user %}
+            <a href="{{ url_for('students.directory', skill_id=s.skill_id) }}" aria-label="Students with {{ s.skill_name }}">Students{{ ui.icon('chevron-right', 16) }}</a>
+            {% endif %}
+          </div>
+        </div>
+        <div class="skill-node-stats">
+          <span class="pct-pill pct-pill--brand" title="Students who list this skill">{{ ui.icon('users', 14) }}{{ s.num_students }}</span>
+          <span class="pct-pill" title="Average proficiency of those students (1 to 5)">{% if s.avg_proficiency is not none %}{{ '%.1f'|format(s.avg_proficiency|float) }} avg{% else %}No level{% endif %}</span>
+          <span class="pct-pill {{ 'pct-pill--success' if s.num_open_projects else '' }}" title="Open projects that require this skill">{{ ui.icon('folder', 14) }}{{ s.num_open_projects }} open</span>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+</div>
+{% else %}
+{{ ui.empty_state('The skill catalog is empty.') }}
+{% endif %}
+{% endblock %}

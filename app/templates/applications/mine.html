@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% from "projects/_icons.html" import icon %}
+
+{% block title %}My applications{% endblock %}
+{% block body_class %}project-page app-page-mine{% endblock %}
+{% block band_class %}app-band--curved{% endblock %}
+{% block band_title %}Applications{% endblock %}
+{% block band_hero %}
+<p class="band-subtitle">
+  {{ counts.all|plural('application') }}
+  {% if counts.pending %}&middot; {{ counts.pending }} awaiting a decision{% endif %}
+  {% if counts.accepted %}&middot; {{ counts.accepted }} accepted{% endif %}
+</p>
+{% endblock %}
+
+{% block content %}
+{% set tabs = [('all', 'All', counts.all), ('pending', 'Pending', counts.pending),
+               ('accepted', 'Accepted', counts.accepted), ('rejected', 'Rejected', counts.rejected)] %}
+{% set status_pill = {'pending': 'warning', 'accepted': 'success', 'rejected': 'danger'} %}
+{% set status_word = {'pending': 'Pending', 'accepted': 'Accepted', 'rejected': 'Rejected'} %}
+{% set status_circle = {'pending': 'orange', 'accepted': 'green', 'rejected': 'pink'} %}
+{% set status_icon = {'pending': 'clock', 'accepted': 'check', 'rejected': 'x'} %}
+{% set decided = applications|rejectattr('status', 'equalto', 'pending')|list %}
+{% set latest = decided[0] if decided else none %}
+
+<div class="container project-page app-page-mine">
+
+  {# ------------------------------------------------------------ tiles #}
+  <div class="project-tiles">
+    <a class="action-tile action-tile--brand" href="{{ url_for('projects.list', sort='match') }}">
+      <span class="action-tile__icon">{{ icon('search', 30) }}</span>
+      <span class="action-tile__body">
+        <span class="action-tile__title">Browse projects</span>
+        <span class="action-tile__sub">Find a team that needs your skills</span>
+      </span>
+      <span class="action-tile__arrow">{{ icon('arrow-right', 22) }}</span>
+    </a>
+    <a class="action-tile action-tile--blue" href="{{ url_for('applications.mine', status='pending') }}">
+      <span class="action-tile__icon">{{ icon('clock', 30) }}</span>
+      <span class="action-tile__body">
+        <span class="action-tile__title">Pending {{ counts.pending }}</span>
+        <span class="action-tile__sub">Waiting for the project owners</span>
+      </span>
+      <span class="action-tile__arrow">{{ icon('arrow-right', 22) }}</span>
+    </a>
+    {% if latest %}
+    <a class="action-tile action-tile--pink" href="{{ url_for('projects.detail', project_id=latest.project_id) }}">
+      <span class="action-tile__icon">{{ icon('award', 30) }}</span>
+      <span class="action-tile__body">
+        <span class="action-tile__title">Latest decision</span>
+        <span class="action-tile__sub">{{ latest.title }} &middot; {{ status_word.get(latest.status, latest.status) }}</span>
+      </span>
+      <span class="action-tile__arrow">{{ icon('arrow-right', 22) }}</span>
+    </a>
+    {% else %}
+    <a class="action-tile action-tile--pink" href="{{ url_for('applications.mine', status='accepted') }}">
+      <span class="action-tile__icon">{{ icon('award', 30) }}</span>
+      <span class="action-tile__body">
+        <span class="action-tile__title">Decisions</span>
+        <span class="action-tile__sub">{{ counts.accepted }} accepted &middot; {{ counts.rejected }} rejected</span>
+      </span>
+      <span class="action-tile__arrow">{{ icon('arrow-right', 22) }}</span>
+    </a>
+    {% endif %}
+  </div>
+
+  {# ------------------------------------------------------------ breakdown #}
+  <section class="card app-breakdown" aria-labelledby="breakdown-title"
+           data-app-breakdown data-app-full="{{ '1' if filter == 'all' else '0' }}">
+    <div class="section-head">
+      <h2 id="breakdown-title">Application breakdown</h2>
+        <p class="section-sub">Every project you applied to, newest first.</p>
+    </div>
+
+    <nav class="segmented app-segmented" aria-label="Filter applications by status">
+      {% for key, label, count in tabs %}
+      <a class="segmented__item{% if filter == key %} is-active{% endif %}"
+         href="{{ url_for('applications.mine', status=key) if key != 'all' else url_for('applications.mine') }}"
+         data-app-filter="{{ key }}" data-app-count="{{ count }}"
+         {% if filter == key %}aria-current="page"{% endif %}>{{ label }} <span class="segmented__count">{{ count }}</span></a>
+      {% endfor %}
+    </nav>
+
+    <p class="big-number app-total"><span data-app-total>{{ applications|length }}</span><span class="big-number__unit" data-app-unit>{{ ' application' if applications|length == 1 else ' applications' }}</span></p>
+
+    {% if applications %}
+    <ul class="list-group app-rows">
+      {% for a in applications %}
+      <li class="list-group__item app-row has-aside" data-status="{{ a.status }}">
+        <span class="icon-circle icon-circle--{{ status_circle.get(a.status, 'slate') }}">{{ icon(status_icon.get(a.status, 'info'), 22) }}</span>
+        <div class="list-group__body">
+          <p class="list-group__title"><a href="{{ url_for('projects.detail', project_id=a.project_id) }}">{{ a.title }}</a></p>
+          <p class="list-group__sub">
+            Applied {{ a.applied_on|fmt_date }}
+            &middot; {{ ui.status_badge(a.project_type) }}
+            {% if a.subtype_label %}&middot; {{ a.subtype_label }}{% endif %}
+            &middot; by <a href="{{ url_for('students.view', student_id=a.creator_id) }}">{{ a.creator_name }}</a>
+            &middot; project {{ {'open': 'open', 'in_progress': 'in progress', 'completed': 'completed'}.get(a.project_status, a.project_status) }}, {{ a.deadline|deadline_label|lower }}
+          </p>
+          {% if a.status == 'accepted' and a.team_name %}
+          <p class="app-row__team">{{ icon('users', 16) }}You are in <strong>{{ a.team_name }}</strong>{% if a.role %} as <strong>{{ a.role }}</strong>{% endif %}</p>
+          {% endif %}
+        </div>
+        <div class="list-group__aside app-row__side">
+          <span class="pct-pill pct-pill--{{ status_pill.get(a.status, 'brand') }}">{{ status_word.get(a.status, a.status) }}</span>
+          {{ ui.match_score(a.match_score) }}
+          {% if a.status == 'pending' %}
+          {{ ui.post_button(url_for('applications.withdraw', project_id=a.project_id), 'Withdraw', variant='ghost', size='sm', confirm='Withdraw your application?', next=(url_for('applications.mine', status=filter) if filter != 'all' else none)) }}
+          {% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="app-filter-empty text-muted is-hidden" data-app-empty>No applications with this status.</p>
+    {% elif filter == 'all' %}
+    {{ ui.empty_state("You have not applied to any project yet. Browse open projects and apply to the ones that match your skills.", url_for('projects.list'), "Browse projects") }}
+    {% else %}
+    {{ ui.empty_state("No " ~ filter ~ " applications.", url_for('applications.mine'), "Show all applications") }}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/projects.js') }}"></script>
+{% endblock %}

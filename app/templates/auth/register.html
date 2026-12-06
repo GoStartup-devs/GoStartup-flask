@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Create account{% endblock %}
+{% block band_class %}app-band--tall{% endblock %}
+{% block band_hero %}<p class="band-subtitle">Join GoStartup with your AUI email and start building your skill profile.</p>{% endblock %}
+{% block content %}
+{% macro text_field(name, label, type='text', maxlength=none, placeholder='', autocomplete=none, hint=none) %}
+<div class="form-group{% if errors[name] %} has-error{% endif %}">
+  <label class="form-label" for="{{ name }}">{{ label }} <span class="required" aria-hidden="true">*</span></label>
+  <input class="form-control" type="{{ type }}" id="{{ name }}" name="{{ name }}" value="{{ form[name] or '' }}" required
+         {% if maxlength %}maxlength="{{ maxlength }}" {% endif %}{% if placeholder %}placeholder="{{ placeholder }}" {% endif %}{% if autocomplete %}autocomplete="{{ autocomplete }}" {% endif %}
+         {% if type == 'date' %}min="1900-01-01" max="{{ today|fmt_date('iso') }}" {% endif %}
+         {% if errors[name] %}aria-invalid="true" aria-describedby="{{ name }}-error"{% elif hint %}aria-describedby="{{ name }}-hint"{% endif %}>
+  {{ ui.field_error(errors, name) }}
+  {% if hint and not errors[name] %}<p class="form-hint" id="{{ name }}-hint">{{ hint }}</p>{% endif %}
+</div>
+{% endmacro %}
+<div class="auth-wrap overlap">
+  <section class="hero-card auth-sheet" aria-labelledby="register-title">
+    <h2 id="register-title">Create your student account</h2>
+    <p class="auth-lead">It takes a minute. You can add skills right after.</p>
+
+    <form class="form" method="post" action="{{ url_for('auth.register') }}">
+      {{ ui.csrf_field() }}
+      <div class="form-row">
+        {{ text_field('first_name', 'First name', maxlength=30, autocomplete='given-name') }}
+        {{ text_field('last_name', 'Last name', maxlength=30, autocomplete='family-name') }}
+      </div>
+      {{ text_field('email', 'AUI email', type='email', maxlength=50, placeholder='firstname.lastname@aui.ma', autocomplete='email', hint='Only @aui.ma addresses can register. Your email is your sign-in identifier.') }}
+      {{ text_field('birth_date', 'Birth date', type='date', autocomplete='bday', hint='You must be at least 15 years old.') }}
+      <button type="submit" class="btn btn-primary btn-lg btn-block">Create account{{ ui.icon('arrow-right', 20) }}</button>
+    </form>
+
+    <p class="auth-switch">Already registered? <a href="{{ url_for('auth.login') }}">Sign in</a></p>
+  </section>
+
+  <aside class="auth-aside" aria-labelledby="why-title">
+    <div class="section-head mb-0">
+      <h2 id="why-title">What happens next</h2>
+      <p class="section-sub">Four steps from profile to team.</p>
+    </div>
+    <ul class="list-group">
+      <li class="list-group__item">
+        <span class="icon-circle icon-circle--brand">{{ ui.icon('layers', 26) }}</span>
+        <span class="list-group__body"><span class="list-group__title">Add your skills</span><span class="list-group__sub">Rate yourself from Beginner to Expert.</span></span>
+      </li>
+      <li class="list-group__item">
+        <span class="icon-circle icon-circle--blue">{{ ui.icon('bell', 26) }}</span>
+        <span class="list-group__body"><span class="list-group__title">Get matched automatically</span><span class="list-group__sub">A database trigger tells you when a project fits.</span></span>
+      </li>
+      <li class="list-group__item">
+        <span class="icon-circle icon-circle--orange">{{ ui.icon('users', 26) }}</span>
+        <span class="list-group__body"><span class="list-group__title">Apply and join a team</span><span class="list-group__sub">Owners review applications and add you to a team.</span></span>
+      </li>
+      <li class="list-group__item">
+        <span class="icon-circle icon-circle--pink">{{ ui.icon('award', 26) }}</span>
+        <span class="list-group__body"><span class="list-group__title">Earn endorsements</span><span class="list-group__sub">Faculty members can endorse your skills.</span></span>
+      </li>
+    </ul>
+    <div class="callout">
+      {{ ui.icon('info', 20) }}
+      <div><strong>Prototype note.</strong> Accounts have no password in this prototype; your AUI email address identifies you when you sign in.</div>
+    </div>
+  </aside>
+</div>
+{% endblock %}

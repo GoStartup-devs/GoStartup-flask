@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Sign in{% endblock %}
+{% block band_class %}app-band--tall{% endblock %}
+{% block band_hero %}<p class="band-subtitle">Welcome back. Use your AUI email address to continue.</p>{% endblock %}
+{% block content %}
+{% set students = demo_accounts|selectattr('kind', 'equalto', 'student')|list %}
+{% set faculty = demo_accounts|selectattr('kind', 'equalto', 'faculty')|list %}
+<div class="auth-wrap overlap">
+  <section class="hero-card auth-sheet" aria-labelledby="login-title">
+    <h2 id="login-title">Sign in to GoStartup</h2>
+    <p class="auth-lead">Students and faculty sign in with their AUI email.</p>
+
+    <form class="form" method="post" action="{{ url_for('auth.login') }}">
+      {{ ui.csrf_field() }}
+      <input type="hidden" name="next" value="{{ form.next }}">
+
+      <div class="form-group{% if errors.email %} has-error{% endif %}">
+        <label class="form-label" for="email">AUI email <span class="required" aria-hidden="true">*</span></label>
+        <div class="input-icon">
+          {{ ui.icon('mail', 20) }}
+          <input class="form-control" type="email" id="email" name="email" value="{{ form.email }}"
+                 placeholder="firstname.lastname@aui.ma" autocomplete="email" maxlength="50" required autofocus
+                 {% if errors.email %}aria-invalid="true" aria-describedby="email-error"{% endif %}>
+        </div>
+        {{ ui.field_error(errors, 'email') }}
+        {% if errors.email and 'No account' in errors.email %}
+        <p class="form-hint">New to GoStartup? <a href="{{ url_for('auth.register') }}">Create a student account</a>.</p>
+        {% endif %}
+      </div>
+
+      <fieldset class="form-group">
+        <legend class="form-label">I am signing in as</legend>
+        <div class="segmented" role="radiogroup">
+          <label class="segmented__item">
+            <input type="radio" name="kind" value="student"{% if form.kind != 'faculty' %} checked{% endif %}>
+            {{ ui.icon('user', 18) }}Student
+          </label>
+          <label class="segmented__item">
+            <input type="radio" name="kind" value="faculty"{% if form.kind == 'faculty' %} checked{% endif %}>
+            {{ ui.icon('graduation', 18) }}Faculty member
+          </label>
+        </div>
+      </fieldset>
+
+      <button type="submit" class="btn btn-primary btn-lg btn-block">Sign in{{ ui.icon('arrow-right', 20) }}</button>
+    </form>
+
+    <p class="auth-switch">New to GoStartup? <a href="{{ url_for('auth.register') }}">Create account</a></p>
+  </section>
+
+  <aside class="auth-aside" aria-labelledby="demo-title">
+    <div class="callout">
+      {{ ui.icon('info', 20) }}
+      <div><strong>Prototype note.</strong> No password is required in this prototype: signing in only checks that the AUI email address exists in the database.</div>
+    </div>
+    <div class="section-head mb-0">
+      <h2 id="demo-title">Demo accounts</h2>
+      <p class="section-sub">One tap fills the form and signs you in.</p>
+    </div>
+    {% if demo_accounts %}
+    {% for group_title, group in [('Students', students), ('Faculty', faculty)] if group %}
+    <h3 class="demo-group-title">{{ group_title }}</h3>
+    <ul class="list-group demo-list">
+      {% for a in group %}
+      <li>
+        <form method="post" action="{{ url_for('auth.login') }}">
+          {{ ui.csrf_field() }}
+          <input type="hidden" name="email" value="{{ a.email }}">
+          <input type="hidden" name="kind" value="{{ a.kind }}">
+          <input type="hidden" name="next" value="{{ form.next }}">
+          <button type="submit" class="list-group__item is-link demo-account" data-fill-email="{{ a.email }}" data-fill-kind="{{ a.kind }}">
+            <span class="icon-circle {{ 'icon-circle--blue' if a.kind == 'faculty' else 'icon-circle--brand' }}" aria-hidden="true">{{ a.name|initials }}</span>
+            <span class="list-group__body">
+              <span class="list-group__title">{{ a.name }}</span>
+              <span class="list-group__sub truncate">{{ a.email }}{% if a.note %} &middot; {{ a.note }}{% endif %}</span>
+            </span>
+            <span class="sr-only">Sign in as {{ a.kind }}</span>
+            {{ ui.icon('chevron-right', 22, cls='chev') }}
+          </button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endfor %}
+    {% else %}
+    <p class="text-muted text-small">No demo accounts are available.</p>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

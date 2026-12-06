@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% from "projects/_icons.html" import icon %}
+
+{% block title %}Manage {{ project.title }}{% endblock %}
+{% block body_class %}project-page project-page-manage{% endblock %}
+{% block band_title %}Manage project{% endblock %}
+{% block band_hero %}
+<a class="band-back" href="{{ url_for('projects.detail', project_id=project.project_id) }}">{{ icon('arrow-left', 18) }}{{ project.title }}</a>
+{% endblock %}
+
+{% block content %}
+{% set tabs = [('all', 'All', application_counts.total), ('pending', 'Pending', application_counts.pending),
+               ('accepted', 'Accepted', application_counts.accepted), ('rejected', 'Rejected', application_counts.rejected)] %}
+{% set total_members = teams|sum(attribute='size') %}
+{% set days = project.deadline|days_until %}
+{% set manage_url = url_for('projects.manage', project_id=project.project_id) %}
+
+<div class="container project-page project-page-manage">
+
+  <div class="project-manage-head">
+    <div>
+      <h2 class="project-manage-title">{{ project.title }}</h2>
+      <p class="project-manage-meta">
+        {{ ui.status_badge(project.status) }}
+        {{ ui.status_badge(project.project_type) }}
+        {% if project.subtype_label %}<span>{{ project.subtype_label }}</span>{% endif %}
+        <span class="project-deadline{% if days is not none and days < 0 %} is-past{% elif days is not none and days <= 7 %} is-soon{% endif %}">{{ icon('clock', 16) }}{{ project.deadline|deadline_label }}</span>
+      </p>
+    </div>
+    <div class="project-manage-actions">
+      <a class="btn btn-ghost" href="{{ url_for('projects.detail', project_id=project.project_id) }}">{{ icon('eye', 18) }}View project</a>
+      <a class="btn btn-outline" href="{{ url_for('projects.edit', project_id=project.project_id) }}">{{ icon('edit', 18) }}Edit project</a>
+    </div>
+  </div>
+
+  {# ------------------------------------------------------------ count tiles #}
+  <div class="project-tiles">
+    <a class="action-tile action-tile--orange" href="{{ url_for('projects.manage', project_id=project.project_id, status='pending') }}">
+      <span class="action-tile__icon">{{ icon('clock', 30) }}</span>
+      <span class="action-tile__body">
+        <span class="action-tile__title">{{ application_counts.pending }} pending</span>
+        <span class="action-tile__sub">Waiting for your decision</span>
+      </span>
+      <span class="action-tile__arrow">{{ icon('arrow-right', 22) }}</span>
+    </a>
+    <a class="action-tile action-tile--brand" href="{{ url_for('projects.manage', project_id=project.project_id, status='accepted') }}">
+      <span class="action-tile__icon">{{ icon('check-circle', 30) }}</span>
+      <span class="action-tile__body">
+        <span class="action-tile__title">{{ application_counts.accepted }} accepted</span>
+        <span class="action-tile__sub">{{ total_members|plural('member') }} in {{ teams|length|plural('team') }}</span>
+      </span>
+      <span class="action-tile__arrow">{{ icon('arrow-right', 22) }}</span>
+    </a>
+    <a class="action-tile action-tile--pink" href="{{ url_for('projects.manage', project_id=project.project_id, status='rejected') }}">
+      <span class="action-tile__icon">{{ icon('x', 30) }}</span>
+      <span class="action-tile__body">
+        <span class="action-tile__title">{{ application_counts.rejected }} rejected</span>
+        <span class="action-tile__sub">{{ application_counts.total|plural('application') }} in total</span>
+      </span>
+      <span class="action-tile__arrow">{{ icon('arrow-right', 22) }}</span>
+    </a>
+  </div>
+
+  {# ------------------------------------------------------------ applications #}
+  <section class="project-section" id="applications" aria-labelledby="apps-title">
+    <div class="section-head">
+      <h2 id="apps-title">Applications</h2>
+        <p class="section-sub">Pending first, best match first. Accepting places the student in a team.</p>
+    </div>
+    <nav class="segmented app-segmented" aria-label="Filter applications by status">
+      {% for key, label, count in tabs %}
+      <a class="segmented__item{% if filter == key %} is-active{% endif %}"
+         href="{{ url_for('projects.manage', project_id=project.project_id, status=key) if key != 'all' else manage_url }}"
+         {% if filter == key %}aria-current="page"{% endif %}>{{ label }} <span class="segmented__count">{{ count }}</span></a>
+      {% endfor %}
+    </nav>
+
+    {% if applications %}
+    <div class="app-cards">
+      {% for a in applications %}
+      <article class="card app-card app-card--{{ a.status }}">
+        <div class="app-card__row">
+          <div class="app-person">
+            {{ ui.avatar(a.name) }}
+            <div class="app-person__info">
+              <a class="app-person__name" href="{{ url_for('students.view', student_id=a.student_id) }}">{{ a.name }}</a>
+              <span class="text-small text-muted">{{ a.email }} &middot; {{ a.num_skills|plural('skill') }}</span>
+            </div>
+          </div>
+          <div class="app-card__facts">
+            {% if a.match_score is not none %}
+            <span class="pct-pill pct-pill--{{ 'brand' if a.match_score >= 40 else 'warning' }}" title="Match score">{{ a.match_score }}% match</span>
+            {% else %}
+            <span class="pct-pill" title="The project has no requirements">No requirements</span>
+            {% endif %}
+            {% if a.qualifies %}
+            <span class="chip chip-met">{{ icon('check', 14) }}Qualifies</span>
+            {% elif a.qualifies is sameas false %}
+            <span class="chip chip-unmet">{{ icon('x', 14) }}Missing mandatory</span>
+            {% endif %}
+            <span class="text-small text-muted" title="{{ a.applied_on|fmt_date('long') }}">{{ icon('calendar', 14) }}{{ a.applied_on|fmt_date }}</span>
+            {{ ui.status_badge(a.status) }}
+          </div>
+        </div>
+
+        {% if a.status == 'pending' %}
+        <div class="app-card__actions">
+          <details class="app-accept">
+            <summary class="btn btn-primary btn-sm">{{ icon('check', 16) }}Accept&hellip;</summary>
+            <form class="app-accept-form{% if not teams %} team-new-active{% endif %}" method="post"
+                  action="{{ url_for('projects.accept', project_id=project.project_id, student_id=a.student_id) }}">
+              {{ ui.csrf_field() }}
+              <div class="app-accept-field">
+                <label class="form-label" for="team-{{ a.student_id }}">Team</label>
+                <select class="form-control app-team-select" id="team-{{ a.student_id }}" name="team_no" data-team-select>
+                  {% for t in teams %}
+                  <option value="{{ t.team_no }}">{{ t.team_name }} ({{ t.size|plural('member') }})</option>
+                  {% endfor %}
+                  <option value="new"{% if not teams %} selected{% endif %}>+ New team</option>
+                </select>
+              </div>
+              <div class="app-accept-field app-new-team" data-team-new>
+                <label class="form-label" for="new-team-{{ a.student_id }}">New team name</label>
+                <input class="form-control" type="text" id="new-team-{{ a.student_id }}" name="new_team_name"
+                       maxlength="50" placeholder="e.g. Design Squad">
+              </div>
+              <div class="app-accept-field">
+                <label class="form-label" for="role-{{ a.student_id }}">Role</label>
+                <input class="form-control" type="text" id="role-{{ a.student_id }}" name="role"
+                       value="{{ default_role }}" maxlength="30" placeholder="Role">
+              </div>
+              <button type="submit" class="btn btn-primary">{{ icon('check', 18) }}Accept {{ a.name }}</button>
+            </form>
+          </details>
+          {{ ui.post_button(url_for('projects.reject', project_id=project.project_id, student_id=a.student_id), 'Reject', variant='ghost', size='sm', confirm='Reject this application?') }}
+        </div>
+        {% elif a.status == 'accepted' and a.team_name %}
+        <p class="app-card__note">{{ icon('users', 16) }}In <strong>{{ a.team_name }}</strong>{% if a.role %} as {{ a.role }}{% endif %}</p>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+    {% elif filter == 'pending' %}
+    {{ ui.empty_state("No pending applications. You are all caught up.") }}
+    {% elif filter == 'accepted' %}
+    {{ ui.empty_state("No accepted applicants yet. Accept a pending application to grow your team.") }}
+    {% elif filter == 'rejected' %}
+    {{ ui.empty_state("No rejected applications.") }}
+    {% else %}
+    {{ ui.empty_state("No applications yet. Students who match your requirements were notified automatically when the project was published.", url_for('projects.edit', project_id=project.project_id), "Review requirements") }}
+    {% endif %}
+  </section>
+
+  {# ------------------------------------------------------------ teams #}
+  <section class="project-section" id="teams" aria-labelledby="teams-title">
+    <div class="section-head">
+      <h2 id="teams-title">Teams</h2>
+        <p class="section-sub">{{ teams|length|plural('team') }} &middot; {{ total_members|plural('member') }}</p>
+    </div>
+
+    <div class="team-grid">
+      {% for t in teams %}
+      <div class="card team-card">
+        <div class="team-card__head">
+          <span class="icon-circle icon-circle--{{ ['brand', 'orange', 'blue', 'pink'][loop.index0 % 4] }} team-card__badge">{{ t.team_name|initials }}</span>
+          <div class="team-card__name">
+            <h3>{{ t.team_name }}</h3>
+            <p class="text-muted text-small">Team {{ t.team_no }} &middot; {{ t.size|plural('member') }}</p>
+          </div>
+        </div>
+        <ul class="team-members">
+          {% for m in t.members %}
+          <li class="team-member">
+            {{ ui.avatar(m.name, 'sm') }}
+            <div class="team-member__info">
+              <p class="team-member__name">
+                <a href="{{ url_for('students.view', student_id=m.student_id) }}">{{ m.name }}</a>
+                {% if m.is_creator %}<span class="badge badge-primary">Lead</span>{% endif %}
+              </p>
+              <p class="text-small text-muted">{{ m.role }} &middot; joined {{ m.joined_at|fmt_date }}</p>
+              {% if m.email %}<p class="text-small text-muted truncate">{{ m.email }}</p>{% endif %}
+            </div>
+            {% if not m.is_creator %}
+            {{ ui.post_button(url_for('projects.remove_member', project_id=project.project_id, student_id=m.student_id), 'Remove', variant='ghost', size='sm', confirm='Remove this member from the project?') }}
+            {% endif %}
+          </li>
+          {% else %}
+          <li class="text-muted text-small">No members yet. Accept an application into this team.</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endfor %}
+
+      <div class="card team-card team-card--new">
+        <div class="team-card__head">
+          <span class="plus-squircle" aria-hidden="true">{{ icon('plus', 20) }}</span>
+          <div class="team-card__name">
+            <h3>Create a team</h3>
+            <p class="text-muted text-small">Accepted applicants can join any team.</p>
+          </div>
+        </div>
+        <form class="form team-create-form" method="post" action="{{ url_for('projects.create_team', project_id=project.project_id) }}">
+          {{ ui.csrf_field() }}
+          <div class="form-group">
+            <label class="form-label" for="create-team-name">Team name</label>
+            <input class="form-control" type="text" id="create-team-name" name="team_name" maxlength="50" required placeholder="e.g. Design Squad">
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">{{ icon('plus', 18) }}Create team</button>
+        </form>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/projects.js') }}"></script>
+{% endblock %}

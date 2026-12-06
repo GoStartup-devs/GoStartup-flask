@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% from "projects/_icons.html" import icon %}
+
+{% block title %}Dashboard{% endblock %}
+{% block body_class %}project-page dash-page dash-page-faculty{% endblock %}
+{% block band_class %}app-band--tall{% endblock %}
+{% block band_title %}Home{% endblock %}
+{% block band_hero %}
+<div class="greeting">
+  <p class="greeting__hello" data-greeting>Hello,</p>
+  <p class="greeting__name">{{ faculty.faculty_name }}</p>
+  <p class="greeting__meta">Faculty &middot; {{ faculty.department }}</p>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="container project-page dash-page">
+
+  {# ------------------------------------------------------------ hero card #}
+  <section class="hero-card overlap dash-hero-card" aria-labelledby="hero-caption">
+    <div class="hero-card__head">
+      <span class="pill-label"><span class="status-dot status-dot--open"></span>Endorsements</span>
+      <a class="round-icon-btn" href="{{ url_for('students.directory') }}" aria-label="Open the student directory">{{ icon('users', 20) }}</a>
+    </div>
+    <p class="hero-card__caption" id="hero-caption">Endorsements given</p>
+    <p class="big-number">{{ stats.endorsements_given }}<span class="big-number__unit">{{ ' endorsement' if stats.endorsements_given == 1 else ' endorsements' }}</span></p>
+    <div class="hero-card__foot">
+      <p class="dash-hero-card__line">
+        <strong>{{ stats.students_endorsed }}</strong> {{ 'student' if stats.students_endorsed == 1 else 'students' }} endorsed &middot;
+        <strong>{{ stats.sponsored_projects }}</strong> sponsored {{ 'project' if stats.sponsored_projects == 1 else 'projects' }}
+        ({{ stats.open_sponsored_projects }} open)
+      </p>
+      <a class="btn btn-dark" href="{{ url_for('students.directory') }}">Find students to endorse{{ icon('arrow-right', 18) }}</a>
+    </div>
+  </section>
+
+  {# ------------------------------------------------------------ quick actions #}
+  <nav class="quick-actions" aria-label="Quick actions">
+    <a class="quick-action" href="{{ url_for('students.directory') }}">
+      <span class="quick-action__circle">{{ icon('users', 28) }}</span>
+      <span class="quick-action__label">Students</span>
+    </a>
+    <a class="quick-action" href="{{ url_for('projects.list') }}">
+      <span class="quick-action__circle">{{ icon('folder', 28) }}</span>
+      <span class="quick-action__label">Projects</span>
+    </a>
+    <a class="quick-action" href="{{ url_for('skills.catalog') }}">
+      <span class="quick-action__circle">{{ icon('layers', 28) }}</span>
+      <span class="quick-action__label">Skills</span>
+    </a>
+    <a class="quick-action" href="{{ url_for('insights.index') }}">
+      <span class="quick-action__circle">{{ icon('chart', 28) }}</span>
+      <span class="quick-action__label">Insights</span>
+    </a>
+  </nav>
+
+  <div class="dash-columns">
+    {# ---------------------------------------------------------- sponsored projects #}
+    <section class="dash-section" id="sponsored" aria-labelledby="sp-title">
+      <div class="section-head">
+        <h2 id="sp-title">Projects you sponsor</h2>
+          <p class="section-sub">{{ sponsored_projects|length|plural('project') }}, latest deadline first</p>
+        <a class="see-all" href="{{ url_for('projects.list') }}">All projects</a>
+      </div>
+      {% if sponsored_projects %}
+      <div class="dash-cards">
+        {% for p in sponsored_projects %}
+        <a class="list-card{% if p.status == 'completed' %} dash-card-muted{% endif %}" href="{{ url_for('projects.detail', project_id=p.project_id) }}">
+          <span class="list-card__icon">{{ icon('rocket' if p.project_type == 'startup' else 'graduation', 26) }}</span>
+          <span class="list-card__body">
+            <span class="list-card__title">{{ p.title }}</span>
+            <span class="list-card__sub">by {{ p.creator_name }} &middot; {{ p.member_count|plural('member') }} &middot; {{ p.num_applications|plural('application') }}</span>
+            <span class="list-card__sub dash-card-status">{{ ui.status_badge(p.status) }} {{ p.deadline|fmt_date }} ({{ p.deadline|deadline_label|lower }})</span>
+          </span>
+          <span class="chev">{{ icon('chevron-right', 20) }}</span>
+        </a>
+        {% endfor %}
+      </div>
+      {% else %}
+      {{ ui.empty_state("No project lists you as its sponsor yet. Students choose their sponsor when they publish a project.", url_for('projects.list'), "Browse projects") }}
+      {% endif %}
+    </section>
+
+    {# ---------------------------------------------------------- endorsements #}
+    <section class="dash-section" id="endorsements" aria-labelledby="end-title">
+      <div class="section-head">
+        <h2 id="end-title">Recent endorsements</h2>
+          <p class="section-sub">Your {{ recent_endorsements|length }} latest</p>
+        <a class="see-all" href="{{ url_for('students.directory') }}">Find students</a>
+      </div>
+      {% if recent_endorsements %}
+      <ul class="list-group">
+        {% for e in recent_endorsements %}
+        <li class="list-group__item">
+          <span class="icon-circle icon-circle--{{ ['brand', 'orange', 'blue', 'pink', 'slate'][loop.index0 % 5] }}">{{ e.student_name|initials }}</span>
+          <div class="list-group__body">
+            <p class="list-group__title"><a href="{{ url_for('students.view', student_id=e.student_id) }}">{{ e.student_name }}</a></p>
+            <p class="list-group__sub">{{ e.skill_name }} &middot; {{ e.endorsed_on|fmt_date }}</p>
+          </div>
+          <span class="chev">{{ icon('chevron-right', 20) }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      {{ ui.empty_state("You have not endorsed any skills yet.", url_for('students.directory'), "Find students") }}
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/projects.js') }}"></script>
+{% endblock %}

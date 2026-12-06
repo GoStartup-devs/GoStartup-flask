@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Notifications{% endblock %}
+{% block band_hero %}
+<div class="notif-toolbar">
+  <p class="band-subtitle mb-0">
+    {% if counts.unread %}{{ counts.unread }} unread of {{ counts.all }}{% else %}You are all caught up{% if counts.all %} &middot; {{ counts.all|plural('notification') }}{% endif %}{% endif %}
+  </p>
+  {% if counts.unread > 0 %}
+  {{ ui.post_button(url_for('notifications.mark_all_read'), 'Mark all as read', variant='band', size='') }}
+  {% endif %}
+</div>
+{% endblock %}
+{% block content %}
+{% set type_icons = {'match': 'sparkle', 'application': 'send', 'team': 'users', 'system': 'info'} %}
+{% set type_colors = {'match': 'brand', 'application': 'blue', 'team': 'orange', 'system': 'slate'} %}
+{% set current_path = request.full_path.rstrip('?') %}
+<div class="container-narrow">
+  <nav class="segmented mb-3" aria-label="Filter notifications">
+    <a class="segmented__item{% if filter != 'unread' %} is-active{% endif %}" href="{{ url_for('notifications.list', filter='all') }}"{% if filter != 'unread' %} aria-current="page"{% endif %}>All <span class="segmented__count">{{ counts.all }}</span></a>
+    <a class="segmented__item{% if filter == 'unread' %} is-active{% endif %}" href="{{ url_for('notifications.list', filter='unread') }}"{% if filter == 'unread' %} aria-current="page"{% endif %}>Unread <span class="segmented__count">{{ counts.unread }}</span></a>
+  </nav>
+
+  {% if notifications %}
+  <ul class="list-group" aria-label="{{ 'Unread notifications' if filter == 'unread' else 'All notifications' }}">
+    {% for n in notifications %}
+    {% set t = n.type if n.type in type_icons else 'system' %}
+    <li class="list-group__item has-aside notif-item{% if not n.is_read %} is-unread{% endif %}">
+      <span class="icon-circle icon-circle--{{ type_colors[t] }}" aria-hidden="true">{{ ui.icon(type_icons[t], 26) }}</span>
+      <span class="list-group__body">
+        <span class="notif-content">{{ n.content or 'Notification' }}</span>
+        <span class="list-group__meta">
+          {{ ui.status_badge(n.type) }}
+          <time datetime="{{ n.created_at|fmt_date('iso') }}" title="{{ n.created_at|fmt_date('long') }}">{{ n.created_at|ago|capitalize }}</time>
+          {% if n.related_project_id and n.project_title %}<span>{{ ui.icon('folder', 14) }} {{ n.project_title }}</span>{% endif %}
+          {% if not n.is_read %}<span class="unread-dot" aria-hidden="true"></span><span class="sr-only">Unread</span>{% endif %}
+        </span>
+      </span>
+      <span class="list-group__aside">
+        {% if n.related_project_id %}
+          {% if not n.is_read %}
+          {{ ui.post_button(url_for('notifications.mark_read', notif_no=n.notif_no), 'View project', variant='primary', next=url_for('projects.detail', project_id=n.related_project_id)) }}
+          {% else %}
+          <a class="btn btn-outline btn-sm" href="{{ url_for('projects.detail', project_id=n.related_project_id) }}">View project</a>
+          {% endif %}
+        {% elif not n.is_read %}
+        {{ ui.post_button(url_for('notifications.mark_read', notif_no=n.notif_no), 'Mark as read', variant='ghost', next=current_path) }}
+        {% endif %}
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+  {{ ui.pagination(pagination.page, pagination.pages, 'notifications.list', params) }}
+  {% elif filter == 'unread' %}
+  {{ ui.empty_state('No unread notifications. You are all caught up!', url_for('notifications.list', filter='all'), 'See all notifications') }}
+  {% else %}
+  {{ ui.empty_state('No notifications yet. Add skills to your profile: when an open project needs them, you will be notified here.', url_for('students.profile', _anchor='skills'), 'Add skills') }}
+  {% endif %}
+</div>
+{% endblock %}

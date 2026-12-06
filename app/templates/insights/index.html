@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% from "projects/_icons.html" import icon %}
+
+{# One result cell: em dash for NULL, dates formatted, everything else as returned. #}
+{% macro cell(v) -%}
+  {%- if v is none -%}<span class="text-muted">&mdash;</span>
+  {%- elif v is number -%}{{ v }}
+  {%- elif v.isoformat is defined -%}{{ v|fmt_date }}
+  {%- else -%}{{ v }}
+  {%- endif -%}
+{%- endmacro %}
+
+{% block title %}Insights{% endblock %}
+{% block body_class %}project-page insight-page{% endblock %}
+{% block band_title %}Insights{% endblock %}
+{% block band_hero %}
+<p class="band-subtitle">Ten aggregation queries run live on the GoStartup database every time this page loads, with their results and SQL.</p>
+{% endblock %}
+
+{% block content %}
+{% set headline = {'student': 'Students', 'skill': 'Skills', 'project': 'Projects',
+                   'application': 'Applications', 'team': 'Teams', 'notification': 'Notifications',
+                   'endorsement': 'Endorsements'} %}
+{% set colors = ['brand', 'orange', 'blue', 'pink'] %}
+{% set total_rows = table_counts|sum(attribute='rows') %}
+{% set ns_tables = namespace(max=0) %}
+{% for t in table_counts %}{% if t.rows > ns_tables.max %}{% set ns_tables.max = t.rows %}{% endif %}{% endfor %}
+
+<div class="container project-page insight-page">
+
+  <div class="stats-grid insight-stats">
+    {% for t in table_counts if t.table in headline %}
+    {{ ui.stat_card(t.rows, headline[t.table]) }}
+    {% endfor %}
+  </div>
+
+  <nav class="insight-toc" aria-label="Queries on this page">
+    {% for q in queries %}
+    <a class="chip-filter" href="#q{{ q.id }}" title="{{ q.title }}">
+      <span class="insight-qid">Q{{ q.id }}</span><span class="insight-toc__text">{{ q.title }}</span>
+      {% if q.error %}<span class="badge badge-danger">error</span>{% endif %}
+    </a>
+    {% endfor %}
+    <a class="chip-filter" href="#tables">{{ icon('database', 16) }}<span>Table row counts</span></a>
+  </nav>
+
+  {% for q in queries %}
+  {% set color = colors[loop.index0 % 4] %}
+  {% set chart_ok = q.chart and q.rows and q.chart.label in q.columns and q.chart.value in q.columns %}
+  {% set first = q.rows[0] if q.rows else [] %}
+  <section class="card insight-card" id="q{{ q.id }}" aria-labelledby="q{{ q.id }}-title">
+    <div class="section-head insight-card__head">
+      <div class="insight-card__heading">
+        <span class="insight-qid insight-qid--lg insight-qid--{{ color }}">Q{{ q.id }}</span>
+        <div>
+          <h2 id="q{{ q.id }}-title">{{ q.title }}</h2>
+          <p class="section-sub">{{ q.description }}</p>
+        </div>
+      </div>
+      {% if not q.error %}
+      <span class="pct-pill pct-pill--brand insight-rowcount">{{ q.rows|length|plural('row') }}</span>
+      {% endif %}
+    </div>
+
+    {% if q.error %}
+    <div class="alert alert-danger" role="alert"><span class="alert-icon">{{ icon('alert', 18) }}</span><div class="alert-message">This query could not be run: {{ q.error }}</div></div>
+    {% else %}
+    <div class="insight-body{% if chart_ok %} has-chart{% endif %}">
+      {% if chart_ok %}
+      {% set li = q.columns.index(q.chart.label) %}
+      {% set vi = q.columns.index(q.chart.value) %}
+      {% set ns = namespace(max=0) %}
+      {% for row in q.rows %}{% set v = row[vi]|float %}{% if v > ns.max %}{% set ns.max = v %}{% endif %}{% endfor %}
+      <figure class="bar-chart" aria-hidden="true">
+        <figcaption class="bar-caption">{{ q.chart.value|replace('_', ' ') }} by {{ q.chart.label|replace('_', ' ') }}</figcaption>
+        {% for row in q.rows %}
+        {% set v = row[vi]|float %}
+        <div class="bar-row">
+          <span class="bar-label" title="{{ row[li] }}">{{ row[li] if row[li] is not none else '—' }}</span>
+          <span class="bar"><span class="bar__fill bar__fill--{{ color }}" style="width: {{ '%.1f'|format(v / ns.max * 100 if ns.max > 0 else 0) }}%"></span></span>
+          <span class="bar-value">{{ row[vi] if row[vi] is not none else '—' }}{% if q.chart.value == 'percentage' %}%{% endif %}</span>
+        </div>
+        {% endfor %}
+      </figure>
+      {% endif %}
+
+      <div class="table-wrap insight-table-wrap">
+        <table class="table table-compact insight-table">
+          <thead>
+            <tr>
+              {% for c in q.columns %}
+              <th scope="col"{% if first and first[loop.index0] is number %} class="num"{% endif %}>{{ c }}</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in q.rows %}
+            <tr>
+              {% for v in row %}
+              <td{% if v is number %} class="num"{% endif %}>{{ cell(v) }}</td>
+              {% endfor %}
+            </tr>
+            {% else %}
+            <tr><td colspan="{{ q.columns|length or 1 }}" class="text-muted text-center">The query returned no rows.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+
+    <details class="details insight-sql">
+      <summary>{{ icon('code', 16) }}Show SQL</summary>
+      <pre class="code-block"><code>{{ q.sql }}</code></pre>
+    </details>
+  </section>
+  {% else %}
+  {{ ui.empty_state("No queries are available.") }}
+  {% endfor %}
+
+  <section class="insight-tables" id="tables" aria-labelledby="tables-title">
+    <div class="section-head">
+      <h2 id="tables-title">Table row counts</h2>
+        <p class="section-sub">{{ table_counts|length }} tables &middot; {{ '{:,}'.format(total_rows) }} rows in total</p>
+    </div>
+    <div class="insight-table-grid">
+      {% for t in table_counts %}
+      <div class="insight-table-tile">
+        <div class="insight-table-tile__top">
+          <code class="insight-table-name">{{ t.table }}</code>
+          <span class="insight-table-rows">{{ '{:,}'.format(t.rows) }}</span>
+        </div>
+        <span class="bar insight-bar-thin" aria-hidden="true"><span class="bar__fill bar__fill--{{ colors[loop.index0 % 4] }}" style="width: {{ '%.1f'|format([t.rows / ns_tables.max * 100, 1.5]|max if (ns_tables.max and t.rows) else 0) }}%"></span></span>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}
