@@ -1,0 +1,30 @@
+# Python environment and caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+instance/
+
+# Local settings and secrets (copy .env.example to .env)
+.env
+
+# Certificates and keys (HTTPS experiments, e.g. mkcert)
+*.pem
+*.key
+*.crt
+*.p12
+
+# Scratch output: logs, test previews, screenshots, browser profiles
+*.log
+tmp/
+scratch/
+screenshots/
+previews/
+chrome-profile*/
+
+# Editors and operating systems
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
