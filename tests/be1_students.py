@@ -99,8 +99,10 @@ def test_profile_get():
     ck.check(len(ctx["all_skills"]) == 40, "40 skill options", len(ctx["all_skills"]))
     for o in ctx["all_skills"][:3]:
         check_row_keys(ck, o, OPTION_KEYS, "all_skills[]")
-    ck.check([(o["category"], o["skill_name"]) for o in ctx["all_skills"]] ==
-             sorted((o["category"], o["skill_name"]) for o in ctx["all_skills"]),
+    from helpers import dev_sql as ordered_sql  # expected order from PostgreSQL (collation differs by OS)
+    expected = [(r["category"], r["skill_name"])
+                for r in ordered_sql("SELECT category, skill_name FROM skill ORDER BY category, skill_name")]
+    ck.check([(o["category"], o["skill_name"]) for o in ctx["all_skills"]] == expected,
              "all_skills ordered by category, skill_name")
     stats = ctx["stats"]
     check_keys(ck, stats, {"created_projects": INT, "teams": INT, "applications": INT,

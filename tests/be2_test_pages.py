@@ -198,7 +198,9 @@ def test_list_default_visitor():
     check_list(ctx["all_skills"], SKILL_OPTION_SPEC, "all_skills")
     assert len(ctx["all_skills"]) == dev_sql("SELECT COUNT(*) AS n FROM skill")[0]["n"]
     order = [(s["category"], s["skill_name"]) for s in ctx["all_skills"]]
-    assert order == sorted(order)
+    # expected order from PostgreSQL itself (its text collation differs between systems)
+    assert order == [(r["category"], r["skill_name"]) for r in
+                     dev_sql("SELECT category, skill_name FROM skill ORDER BY category, skill_name")]
 
 
 def test_list_card_project_3():

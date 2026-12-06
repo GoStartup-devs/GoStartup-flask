@@ -29,7 +29,9 @@ def test_catalog():
 
     categories = ctx["categories"]
     names = [c["category"] for c in categories]
-    ck.check(names == sorted(names), "categories A-Z", names)
+    from helpers import dev_sql as ordered_sql  # expected order from PostgreSQL (collation differs by OS)
+    expected = [r["category"] for r in ordered_sql("SELECT DISTINCT category FROM skill ORDER BY category")]
+    ck.check(names == expected, "categories A-Z", names)
     ck.check(len(names) == len(set(names)), "each category once")
     rows = []
     for c in categories:

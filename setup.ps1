@@ -77,8 +77,20 @@ function Stop-Setup([string]$Text) {
     exit 1
 }
 
+function Test-Unattended {
+    # CI services (GitHub Actions, Azure Pipelines, ...) set one of these; nobody can answer there
+    return [bool]($env:CI -or $env:GITHUB_ACTIONS -or $env:TF_BUILD)
+}
+
+function Assert-CanAsk([string]$What) {
+    if (Test-Unattended) {
+        Stop-Setup "Setup would have to ask for $What, but it runs unattended (CI), where nobody can answer. Pass it as an option instead."
+    }
+}
+
 function Confirm-Choice([string]$Question) {
     if ($Force) { return $true }
+    Assert-CanAsk "an answer to: $Question (use -Force)"
     $answer = Read-Host "      $Question [y/N]"
     return ($answer -match '^\s*(y|yes)\s*$')
 }
@@ -142,6 +154,7 @@ function Read-NewPostgresPassword {
     Write-Info "Choose a password for the PostgreSQL administrator account 'postgres'."
     Write-Info "Write it down: you need it for pgAdmin/psql, and setup stores it in .env."
     Write-Info "Use 4-64 characters: letters, digits and  _ . - ! @ # + =  (no spaces or quotes)."
+    Assert-CanAsk "a new PostgreSQL password (set PGPASSWORD and use -InstallMissing)"
     for ($try = 1; $try -le 3; $try++) {
         $first = Read-Host "      New 'postgres' password" -AsSecureString
         $second = Read-Host "      Type it again" -AsSecureString
@@ -282,6 +295,7 @@ if ($needPython -or $needPostgres) {
         Write-Info "-InstallMissing was given: installing without asking."
         $approved = $true
     } else {
+        Assert-CanAsk "permission to install programs (use -InstallMissing)"
         $answer = Read-Host "      Install them now? [y/N]"
         $approved = ($answer -match '^\s*(y|yes)\s*$')
     }
@@ -384,12 +398,14 @@ if (-not $script:PsqlExe) {
 Write-Info "psql: $script:PsqlExe"
 
 if (-not $PgUser) {
+    Assert-CanAsk "the PostgreSQL user name (use -PgUser)"
     $typed = Read-Host "      PostgreSQL user name (press Enter for 'postgres')"
     if ($typed) { $PgUser = $typed.Trim() } else { $PgUser = "postgres" }
 }
 if ($env:PGPASSWORD) {
     if (-not $script:PasswordWasSet) { Write-Info "Using the password already set in the PGPASSWORD environment variable." }
 } else {
+    Assert-CanAsk "the PostgreSQL password (set the PGPASSWORD environment variable)"
     $secure = Read-Host "      PostgreSQL password for user '$PgUser'" -AsSecureString
     $env:PGPASSWORD = ConvertTo-PlainText $secure
     $script:PasswordWasSet = $true
