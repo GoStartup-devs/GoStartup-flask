@@ -26,6 +26,9 @@ ERROR_TEXTS = {
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 
+from version import __version__  # noqa: E402  (shown in the footer and by /api/ping)
+
+
 def create_app(test_config=None):
     """Create and configure the app.
 
@@ -85,6 +88,14 @@ def _register_request_hooks(app):
         return response
 
 
+def _is_local_request():
+    from app.routes.admin import is_local_request
+    try:
+        return is_local_request()
+    except RuntimeError:   # rendering outside a request (tests)
+        return False
+
+
 def _unread_count():
     """Unread notifications of the signed-in student (0 otherwise or on error)."""
     user = g.get("user")
@@ -115,6 +126,9 @@ def _register_template_helpers(app):
         return {
             "current_user": g.get("user"),
             "desktop_client": g.get("desktop_client", False),
+            # The Database section (app/routes/admin.py) opens only on this computer
+            "admin_allowed": _is_local_request(),
+            "app_version": __version__,
             "unread_count": _unread_count(),
             "today": date.today(),
         }
@@ -144,9 +158,9 @@ def _register_error_handlers(app):
 
 
 def _register_blueprints(app):
-    from app.routes import (api, applications, auth, insights, main, notifications,
+    from app.routes import (admin, api, applications, auth, insights, main, notifications,
                             projects, pwa, skills, students)
 
     for module in (main, auth, students, notifications, api, skills,
-                   projects, applications, insights, pwa):
+                   projects, applications, insights, pwa, admin):
         app.register_blueprint(module.bp)

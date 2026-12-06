@@ -21,6 +21,7 @@
 
   // Tables shown by each kind of page (first matching path wins; "*" = all tables)
   var PAGE_TABLES = [
+    [/^\/admin/, "*"],
     [/^\/insights/, "*"],
     [/^\/dashboard/, "*"],
     [/^\/projects\/\d+\/manage/, ["project", "application", "membership", "team", "student",

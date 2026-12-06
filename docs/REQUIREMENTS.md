@@ -308,6 +308,21 @@ page within a few seconds; a rolled-back change sends nothing; typed form input 
 (`GET /api/events`, Server-Sent Events), `static/js/live.js`; tested by
 `tests/realtime_check.py`.
 
+**FR-30 Database section (add, edit, delete from the front end).**
+On the computer that runs GoStartup, anyone can open the Database section without signing in.
+They can list, search, add, edit and delete the rows of every table, with forms built from the
+database's catalog: foreign keys as drop-down lists, CHECK lists as choices, rules shown, and
+empty integer keys numbered automatically. Every change goes through the schema's constraints
+and triggers, and PostgreSQL's error message is shown when a change is refused. Devices that
+connect over the network are refused (403).
+*Acceptance:* a student, skill, student skill, notification and team can be added; an invalid
+email and a proficiency of 9 are refused with the constraint name; an application to a
+completed project is refused by `trg_application_guard`; rows can be edited and deleted; a
+request from another address gets 403.
+*Implemented in:* `admin.index`, `admin.table_rows`, `admin.new_row`, `admin.edit_row`,
+`admin.delete_row` (`app/routes/admin.py`), `app/admin_schema.py`; tested by
+`tests/admin_check.py`.
+
 ---
 
 ## 2. Non-functional requirements

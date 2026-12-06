@@ -18,10 +18,10 @@
         <img src="{{ url_for('static', filename='img/logo-light.svg') }}" alt="" width="36" height="36">
         <span>GoStartup</span>
       </a>
-      <h1 class="band-title">You are offline</h1>
+      <h1 class="band-title">GoStartup is not reachable</h1>
     </div>
     <div class="app-band__hero container">
-      <p class="band-subtitle">GoStartup needs a connection to reach the database.</p>
+      <p class="band-subtitle">This window needs the GoStartup server, which keeps the database.</p>
     </div>
   </header>
 
@@ -35,10 +35,13 @@
           <path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M12 20h.01"/><path d="M3 3l18 18"/>
         </svg>
       </span>
-      <h2 class="error-title">No internet connection</h2>
-      <p class="error-message">Your projects, applications and notifications live in the
-        GoStartup database, so this page needs the network. Check your Wi-Fi or mobile data
-        and try again.</p>
+      <h2 class="error-title">GoStartup is not running</h2>
+      <p class="error-message"><strong>On a computer:</strong> start GoStartup first
+        (GoStartup.exe on Windows, GoStartup.command on a Mac, ./GoStartup on Linux, or
+        python run.py), then press Try again. A window pinned to the taskbar does not
+        start GoStartup by itself.</p>
+      <p class="error-message"><strong>On a phone:</strong> check that you are on the same
+        Wi-Fi and that GoStartup runs on the computer with --lan.</p>
       <div class="hero-actions">
         <button type="button" class="btn btn-primary btn-lg" data-reload>Try again</button>
         <a class="btn btn-ghost btn-lg" href="/">Home</a>

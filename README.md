@@ -21,7 +21,7 @@ GoStartup comes in three forms, all built from the same code:
 - a **phone app**: it can be installed on a phone's home screen as a Progressive Web App (section 8).
 
 Documents:
-- [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md): numbered requirements FR-1...FR-29 and NFR-1...NFR-12, and the student skill profile schema.
+- [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md): numbered requirements FR-1...FR-30 and NFR-1...NFR-12, and the student skill profile schema.
 - [docs/DESIGN.md](docs/DESIGN.md): the user-interface design specification.
 - [docs/CONTRACT.md](docs/CONTRACT.md): the technical contract (routes, data passed to the templates, SQL objects, conventions).
 - ERD: [Chen notation](docs/diagrams/ziad_belcadi_team11_chen.png) and [Crow's Foot notation](docs/diagrams/ziad_belcadi_team11_crow.png) (PlantUML sources next to them).
@@ -41,6 +41,7 @@ Documents:
 | Notifications | Notification center (all or unread), mark as read, live unread badge | FR-23, FR-24 |
 | Dashboards and reports | Student and faculty dashboards, landing page, Insights page with the 10 aggregation queries Q11-Q20 and their SQL | FR-25 to FR-28 |
 | **Live updates** | When anything changes the database (another user, psql, pgAdmin), every open page that shows that data refreshes by itself within a second; the unread badge updates at once; a "Live" pill shows the connection | FR-29 |
+| **Database section** | Add, edit, delete and search rows of every table from the browser, without signing in, on the computer that runs GoStartup (`/admin`, "Database" in the menu) | FR-30 |
 | Installable app | Web app manifest, service worker, offline page, home-screen icons | NFR-7, NFR-8 |
 
 ## 2. Technology
@@ -380,6 +381,32 @@ projects changed in the database". To watch the raw messages in psql, run
 `LISTEN gostartup_changes;`, then any query. On several computers, the updates are shared
 only through a shared database (section 4.2).
 
+### 6.2 Database section: add, edit and delete from the browser
+
+Open **Database** in the menu (`/admin`) to see every table and its row count. In it you can:
+- open a table to search its rows (newest first);
+- **add** a row, or **edit** or **delete** one.
+
+The forms are built from PostgreSQL's own description of each table, read from the catalog
+at every request:
+- foreign keys become drop-down lists of names, for example `5 - Hira Ferreira`;
+- `CHECK` lists become choices, for example status `open` / `in_progress` / `completed`;
+- every rule is shown under its field;
+- an integer key left empty gets the next free number. Composite keys count per scope:
+  `notif_no` counts per student and `team_no` per project.
+
+A column added with `ALTER TABLE` in psql appears in the forms at once, without
+restarting or rebuilding.
+
+Each change is a plain parameterized `INSERT`, `UPDATE` or `DELETE`, so all the constraints
+and triggers apply. A refused change shows PostgreSQL's message next to the form, with your
+input kept: a non-AUI email, proficiency 9, a duplicate key, or `trg_application_guard`.
+Open pages update live.
+
+The section needs no sign-in, so it opens **only on the computer that runs GoStartup**
+(requests from `127.0.0.1` / `::1`). Phones and laptops that connect with `--lan` get
+"403". Tested by `tests/admin_check.py`.
+
 ## 7. Tests
 
 The suites use a **copy** of the database named `gostartup_dev`, never `gostartup`. Each suite
@@ -433,6 +460,21 @@ lives in PostgreSQL. Once GoStartup is hosted on a public HTTPS address, the sam
 packaged for the stores without rewriting the interface:
 - Android: a Trusted Web Activity, for example with Bubblewrap or PWABuilder;
 - both platforms: a Capacitor shell, the option the original proposal mentioned.
+
+### 8.1 Troubleshooting: a window shows "404 Page not found" or old data
+
+The footer of every page, on the computer itself, shows **which GoStartup answers and which
+database it uses**, for example `GoStartup 1.2.0 · database gostartup · 127.0.0.1:5000`.
+
+A window opened from a **pinned taskbar icon**, an old shortcut or a browser bookmark does
+**not** start GoStartup. It talks to whatever answers on that address, often an older copy
+still running in the background. That older copy may use another database, where the account
+the window is signed in as does not exist, so before 1.1.2 it showed "404".
+
+- If nothing answers, the window now shows "GoStartup is not running": start the app first.
+- At start, the desktop app looks for a GoStartup that is already running. It reuses one of
+  the same version, and names any other copy (version and database) so it can be closed:
+  its console window, or Task Manager > GoStartup.
 
 ## 9. Known limitations
 

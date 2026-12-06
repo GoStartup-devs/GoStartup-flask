@@ -1467,6 +1467,21 @@ async server or a message broker.
 
 ---
 
+### 8.12 Database section and diagnostics (final)
+
+| Item | Details |
+|---|---|
+| `admin.index` GET `/admin` | tables grouped (People, Skills, Projects, Sponsors, Notifications, Other tables) with row counts and guidance notes |
+| `admin.table_rows` GET `/admin/<table>` | `q` (ILIKE on text/date columns; `=` on integer columns when numeric), `order` desc (default) / asc by primary key, 25 rows per page, foreign-key ids shown with labels |
+| `admin.new_row` GET/POST `/admin/<table>/new` | form from the catalog (`app/admin_schema.py`): FK drop-downs, CHECK choices, min/max, rules as hints; empty integer keys -> `next_id` (per scope for composite keys); `again=1` returns to an empty form |
+| `admin.edit_row` GET/POST `/admin/<table>/edit?<pk>=..` | key columns read-only, `UPDATE ... WHERE <pk>` |
+| `admin.delete_row` POST `/admin/<table>/delete` | key in hidden fields, `data-confirm`; cascades follow the schema |
+| access | `local_only`: `request.remote_addr` must be `127.0.0.1` / `::1`, else 403; no sign-in. Table names are accepted only if found in `pg_class` (public schema); identifiers composed with `psycopg.sql`. `admin_allowed` (template global) shows the "Database" nav link. |
+| `api.ping` GET `/api/ping` | `{"app": "GoStartup", "version": ..., "database": ...}` (database only for this computer); used by the desktop launcher to find a GoStartup already running |
+| footer | on this computer: `GoStartup <version> · database <DB_NAME> · <host>` (`version.py`) |
+
+---
+
 ## 9. PostgreSQL objects (BE-1)
 
 File `database/team_11_triggers_and_functions.sql` (BE-1). It must be **idempotent**

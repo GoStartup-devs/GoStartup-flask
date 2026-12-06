@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Database{% endblock %}
+{% block band_hero %}<p class="band-subtitle">Add, edit and delete rows in any table. Changes go straight to PostgreSQL, with all its rules and triggers, and every open page updates live. This section opens only on this computer, without signing in.</p>{% endblock %}
+{% block content %}
+{% for group in groups %}
+<section class="admin-group" aria-labelledby="group-{{ loop.index }}">
+  <div class="section-head">
+    <h2 id="group-{{ loop.index }}">{{ group.name }}</h2>
+    <p class="section-sub">{{ group.tables|length }} table{{ '' if group.tables|length == 1 else 's' }}</p>
+  </div>
+  <div class="admin-tables">
+    {% for t in group.tables %}
+    <article class="card admin-table-card">
+      <div class="card-body">
+        <a class="admin-table-card__title stretched-link" href="{{ url_for('admin.table_rows', table=t.table) }}">{{ t.label }}</a>
+        <p class="admin-table-card__meta"><code>{{ t.table }}</code> &middot; {{ '{:,}'.format(t.count) }} row{{ '' if t.count == 1 else 's' }}</p>
+        {% if t.note %}<p class="admin-table-card__note">{{ t.note }}</p>{% endif %}
+      </div>
+      <div class="card-footer admin-table-card__actions">
+        <a class="btn btn-secondary btn-sm" href="{{ url_for('admin.table_rows', table=t.table) }}">{{ ui.icon('grid', 16) }}Rows</a>
+        <a class="btn btn-primary btn-sm" href="{{ url_for('admin.new_row', table=t.table) }}">{{ ui.icon('plus', 16) }}Add</a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
+{% endblock %}

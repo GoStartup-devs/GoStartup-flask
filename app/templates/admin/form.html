@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}{{ 'Add to' if mode == 'new' else 'Edit' }} {{ info.label }} - Database{% endblock %}
+{% block band_title %}{{ 'Add to' if mode == 'new' else 'Edit' }} {{ info.label }}{% endblock %}
+{% block band_hero %}
+<p class="band-subtitle"><code class="admin-code-light">{{ info.name }}</code>{% if mode == 'edit' %} &middot; {% for k, v in key.items() %}{{ k }} {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</p>
+<div class="admin-band-actions">
+  <a class="btn btn-band-outline btn-sm" href="{{ url_for('admin.table_rows', table=info.name) }}">{{ ui.icon('chevron-left', 16) }}{{ info.label }}</a>
+</div>
+{% endblock %}
+{% block content %}
+{% if db_error %}
+<div class="alert alert-danger admin-db-error" role="alert">
+  <span class="alert-icon">{{ ui.icon('alert') }}</span>
+  <div class="alert-message"><strong>PostgreSQL refused this change.</strong> {{ db_error }}</div>
+</div>
+{% endif %}
+{% if info.note %}<div class="callout admin-note">{{ ui.icon('info', 18) }}<p>{{ info.note }}</p></div>{% endif %}
+
+{% if mode == 'new' %}
+{% set action = url_for('admin.new_row', table=info.name) %}
+{% else %}
+{% set action = url_for('admin.edit_row', table=info.name, **key) %}
+{% endif %}
+<form class="card admin-form" method="post" action="{{ action }}" novalidate>
+  {{ ui.csrf_field() }}
+  <div class="card-body admin-fields">
+    {% for c in info.columns %}
+    {% set fid = 'f-' ~ c.name %}
+    {% set value = values.get(c.name, '') %}
+    {% set locked = mode == 'edit' and c.is_pk %}
+    {% set required = not c.nullable and not c.auto and not c.has_default %}
+    <div class="form-group{% if errors.get(c.name) %} has-error{% endif %}">
+      <label class="form-label" for="{{ fid }}">
+        {{ c.name }}{% if required %} <span class="required" aria-hidden="true">*</span>{% endif %}
+        <span class="admin-type">{{ c.type }}{% if c.max_length %}({{ c.max_length }}){% endif %}{% if c.is_pk %}, key{% endif %}{% if c.ref %}, &rarr; {{ c.ref }}{% endif %}</span>
+      </label>
+      {% if locked %}
+        <input class="form-control" id="{{ fid }}" value="{{ value }}" disabled>
+      {% elif c.ref and choices.get(c.ref) is not none and choices[c.ref]|length <= 2000 %}
+        <select class="form-control" id="{{ fid }}" name="{{ c.name }}"{% if required %} required{% endif %} aria-describedby="{{ fid }}-hint">
+          <option value="">{{ '- choose -' if required else '- none (NULL) -' }}</option>
+          {% for v, text in choices[c.ref] %}
+          <option value="{{ v }}"{% if value|string == v|string %} selected{% endif %}>{{ text }}</option>
+          {% endfor %}
+        </select>
+      {% elif c.choices %}
+        <select class="form-control" id="{{ fid }}" name="{{ c.name }}"{% if required %} required{% endif %} aria-describedby="{{ fid }}-hint">
+          <option value="">{{ '- choose -' if required else '- none (NULL) -' }}</option>
+          {% for v in c.choices %}
+          <option value="{{ v }}"{% if value|string == v|string %} selected{% endif %}>{{ v }}</option>
+          {% endfor %}
+        </select>
+      {% elif c.type in ['integer', 'smallint', 'bigint', 'numeric', 'real', 'double precision'] %}
+        <input class="form-control" type="number" id="{{ fid }}" name="{{ c.name }}" value="{{ value }}"
+               {% if c.min is not none %} min="{{ c.min }}"{% endif %}{% if c.max is not none %} max="{{ c.max }}"{% endif %}
+               {% if c.type not in ['numeric', 'real', 'double precision'] %} step="1"{% endif %}
+               {% if c.auto and mode == 'new' %} placeholder="next number"{% endif %}
+               {% if required %} required{% endif %} aria-describedby="{{ fid }}-hint">
+      {% elif c.type == 'date' %}
+        <input class="form-control" type="date" id="{{ fid }}" name="{{ c.name }}" value="{{ value }}"{% if required %} required{% endif %} aria-describedby="{{ fid }}-hint">
+      {% elif c.max_length and c.max_length >= 200 %}
+        <textarea class="form-control" id="{{ fid }}" name="{{ c.name }}" rows="4" maxlength="{{ c.max_length }}"{% if required %} required{% endif %} aria-describedby="{{ fid }}-hint">{{ value }}</textarea>
+      {% else %}
+        <input class="form-control" type="text" id="{{ fid }}" name="{{ c.name }}" value="{{ value }}"{% if c.max_length %} maxlength="{{ c.max_length }}"{% endif %}{% if required %} required{% endif %} aria-describedby="{{ fid }}-hint">
+      {% endif %}
+      <p class="form-hint" id="{{ fid }}-hint">
+        {%- if locked %}The key cannot be changed here.
+        {%- elif c.auto and mode == 'new' %}Leave empty for the next free number.
+        {%- elif c.nullable %}Optional: leave empty for NULL.
+        {%- endif %}
+        {%- for r in c.rules %} <span class="admin-rule">Rule: <code>{{ r }}</code></span>{% endfor -%}
+      </p>
+      {{ ui.field_error(errors, c.name) }}
+    </div>
+    {% endfor %}
+  </div>
+  <div class="card-footer form-actions admin-form-actions">
+    <button type="submit" class="btn btn-primary btn-lg">{{ ui.icon('check', 18) }}{{ 'Add the row' if mode == 'new' else 'Save the changes' }}</button>
+    {% if mode == 'new' %}<button type="submit" class="btn btn-secondary btn-lg" name="again" value="1">{{ ui.icon('plus', 18) }}Add and add another</button>{% endif %}
+    <a class="btn btn-ghost btn-lg" href="{{ url_for('admin.table_rows', table=info.name) }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

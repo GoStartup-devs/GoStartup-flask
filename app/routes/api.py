@@ -27,6 +27,23 @@ def unread_count():
     return response
 
 
+@bp.route("/api/ping")
+def ping():
+    """GET /api/ping -> which GoStartup answers on this address.
+
+    Used by the desktop launcher to notice a GoStartup that is already running
+    (for example an older version still answering on port 5000). The database
+    name is only told to this computer itself."""
+    from app import __version__
+    from app.routes.admin import is_local_request
+    info = {"app": "GoStartup", "version": __version__}
+    if is_local_request():
+        info["database"] = current_app.config["DB_NAME"]
+    response = jsonify(info)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @bp.route("/api/events")
 def events():
     """GET /api/events -> Server-Sent Events stream of database changes.

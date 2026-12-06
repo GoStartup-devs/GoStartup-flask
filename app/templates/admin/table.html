@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}{{ info.label }} - Database{% endblock %}
+{% block band_title %}{{ info.label }}{% endblock %}
+{% block band_hero %}
+<p class="band-subtitle"><code class="admin-code-light">{{ info.name }}</code> &middot; {{ '{:,}'.format(pagination.total) }} row{{ '' if pagination.total == 1 else 's' }}{% if q %} matching &ldquo;{{ q }}&rdquo;{% endif %}</p>
+<div class="admin-band-actions">
+  <a class="btn btn-band btn-sm" href="{{ url_for('admin.new_row', table=info.name) }}">{{ ui.icon('plus', 16) }}Add a row</a>
+  <a class="btn btn-band-outline btn-sm" href="{{ url_for('admin.index') }}">{{ ui.icon('chevron-left', 16) }}All tables</a>
+</div>
+{% endblock %}
+{% block content %}
+{% if info.note %}<div class="callout admin-note">{{ ui.icon('info', 18) }}<p>{{ info.note }}</p></div>{% endif %}
+
+<form class="admin-search" method="get" action="{{ url_for('admin.table_rows', table=info.name) }}" role="search" aria-label="Search {{ info.label }}">
+  <div class="search-pill">
+    {{ ui.icon('search', 20) }}
+    <label class="sr-only" for="q">Search</label>
+    <input type="search" id="q" name="q" value="{{ q }}" placeholder="Search text, or a number for ids">
+  </div>
+  <label class="sr-only" for="order">Order</label>
+  <select class="form-control admin-order" id="order" name="order" data-autosubmit>
+    <option value="desc"{% if order == 'desc' %} selected{% endif %}>Newest first</option>
+    <option value="asc"{% if order == 'asc' %} selected{% endif %}>Oldest first</option>
+  </select>
+  <button type="submit" class="btn btn-primary">{{ ui.icon('search', 18) }}Search</button>
+  {% if q %}<a class="btn btn-ghost" href="{{ url_for('admin.table_rows', table=info.name) }}">Clear</a>{% endif %}
+</form>
+
+{% if rows %}
+<div class="card admin-rows">
+  <div class="table-wrap">
+    <table class="table table-compact">
+      <thead>
+        <tr>
+          {% for c in info.columns %}
+          <th scope="col"{% if c.type in ['integer', 'smallint', 'bigint', 'numeric'] %} class="num"{% endif %}>{{ c.name }}{% if c.is_pk %} <span class="admin-key" title="Primary key">key</span>{% endif %}</th>
+          {% endfor %}
+          {% if info.pk %}<th scope="col" class="table-actions"><span class="sr-only">Actions</span></th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        {% set key = {} %}
+        {% for k in info.pk %}{% set _ = key.update({k: display(row[k])}) %}{% endfor %}
+        <tr>
+          {% for c in info.columns %}
+          {% set value = row[c.name] %}
+          <td{% if c.type in ['integer', 'smallint', 'bigint', 'numeric'] %} class="num"{% endif %}>
+            {%- if value is none -%}<span class="admin-null">NULL</span>
+            {%- else -%}
+              {%- set text = display(value) -%}
+              {%- if text|length > 60 %}<span title="{{ text }}">{{ text[:57] }}&hellip;</span>{% else %}{{ text }}{% endif -%}
+              {%- if labels.get(c.name) and labels[c.name].get(value) %}<span class="admin-ref">{{ labels[c.name][value] }}</span>{% endif -%}
+            {%- endif -%}
+          </td>
+          {% endfor %}
+          {% if info.pk %}
+          <td class="table-actions">
+            <a class="btn btn-ghost btn-sm" href="{{ url_for('admin.edit_row', table=info.name, **key) }}">{{ ui.icon('edit', 16) }}Edit</a>
+            <form class="inline-form" method="post" action="{{ url_for('admin.delete_row', table=info.name) }}" data-confirm="Delete this row from {{ info.label }}? Rows that depend on it (ON DELETE CASCADE) are deleted too. This cannot be undone.">
+              {{ ui.csrf_field() }}
+              {% for k, v in key.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+              <button type="submit" class="btn btn-danger-ghost btn-sm">{{ ui.icon('trash', 16) }}Delete</button>
+            </form>
+          </td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{{ ui.pagination(pagination.page, pagination.pages, 'admin.table_rows', dict(params, table=info.name)) }}
+{% else %}
+{{ ui.empty_state("No rows" ~ (" match your search." if q else " yet."), url_for('admin.new_row', table=info.name), 'Add a row') }}
+{% endif %}
+
+{% if info.rules %}
+<details class="details admin-rules">
+  <summary>Rules of this table (CHECK constraints)</summary>
+  <ul>{% for r in info.rules %}<li><code>{{ r }}</code></li>{% endfor %}</ul>
+</details>
+{% endif %}
+{% endblock %}

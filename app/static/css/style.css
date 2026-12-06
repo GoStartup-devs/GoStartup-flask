@@ -2320,3 +2320,33 @@ details.details > .details-body { padding: var(--space-4); }
 @media (max-width: 420px) { .live-pill { padding: 4px 8px; font-size: 0; gap: 0; } }
 .live-alert { align-items: center; }
 .live-alert .live-refresh { pointer-events: auto; flex-shrink: 0; }
+
+/* 22. Database section (app/templates/admin/*) ------------------------------ */
+.admin-group { margin-bottom: var(--space-6, 32px); }
+.admin-tables { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.admin-table-card { position: relative; display: flex; flex-direction: column; }
+.admin-table-card .card-body { flex: 1; }
+.admin-table-card__title { font-size: 1.125rem; font-weight: 800; color: var(--color-ink); }
+.admin-table-card__title:hover { color: var(--color-primary-700); text-decoration: none; }
+.admin-table-card__meta { margin: 4px 0 0; color: var(--color-muted); font-size: 0.875rem; }
+.admin-table-card__note { margin: 10px 0 0; color: var(--color-muted); font-size: 0.8125rem; line-height: 1.45; }
+.admin-table-card__actions { position: relative; z-index: 2; display: flex; gap: 8px; }
+.admin-band-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.admin-code-light { background: rgba(255, 255, 255, 0.18); color: #fff; padding: 1px 8px; border-radius: 6px; }
+.admin-note { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 16px; }
+.admin-note p { margin: 0; }
+.admin-search { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
+.admin-search .search-pill { flex: 1 1 260px; }
+.admin-order { width: auto; }
+.admin-rows { overflow: hidden; }
+.admin-rows td { max-width: 320px; }
+.admin-key { font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; color: var(--color-primary-700); background: var(--color-primary-50); padding: 1px 6px; border-radius: 999px; }
+.admin-null { color: var(--color-muted); font-style: italic; font-size: 0.8125rem; }
+.admin-ref { display: block; color: var(--color-muted); font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+.admin-rules { margin-top: 16px; }
+.admin-rules code, .admin-rule code { white-space: normal; word-break: break-word; }
+.admin-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 4px 20px; }
+.admin-type { margin-left: 6px; font-weight: 500; font-size: 0.75rem; color: var(--color-muted); }
+.admin-rule { display: block; margin-top: 2px; }
+.admin-db-error { margin-bottom: 16px; }
+.admin-form-actions { display: flex; flex-wrap: wrap; gap: 10px; }

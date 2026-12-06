@@ -19,6 +19,7 @@
 ####################################################################################
 
 import argparse
+import json
 import logging
 import os
 import shutil
@@ -27,6 +28,8 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 import webbrowser
 
 # Running as "python desktop/launcher.py" from the repo: make "app" importable
@@ -38,6 +41,7 @@ from dotenv import dotenv_values  # noqa: E402
 
 from desktop import firstrun  # noqa: E402
 from desktop.firstrun import PLATFORM  # noqa: E402
+from version import __version__  # noqa: E402
 
 APP_NAME = "GoStartup"
 FROZEN = getattr(sys, "frozen", False)
@@ -143,6 +147,42 @@ def start_server(app, host, first_port):
     raise RuntimeError("no free port between %d and %d (%s)" % (first_port, first_port + 19, last_error))
 
 
+def running_gostartups(first_port):
+    """GoStartup servers already answering on this computer: [(port, info)]."""
+    found = []
+    for port in range(first_port, first_port + 20):
+        if not firstrun.port_open("127.0.0.1", port, timeout=0.2):
+            continue
+        info = None
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:%d/api/ping" % port, timeout=2) as reply:
+                data = json.loads(reply.read().decode("utf-8"))
+                if data.get("app") == "GoStartup":
+                    info = data
+        except urllib.error.HTTPError as e:
+            # GoStartup before 1.2 has no /api/ping, but its own error page names it
+            if b"GoStartup" in e.read():
+                info = {"app": "GoStartup", "version": "older than 1.2", "database": "unknown"}
+        except (OSError, ValueError):
+            pass
+        if info:
+            found.append((port, info))
+    return found
+
+
+def open_window(url, use_browser):
+    """Open GoStartup in its app window (or the web browser). Returns the window process."""
+    browser = None if use_browser else find_app_browser()
+    if browser:
+        profile = os.path.join(user_folder("data"), "window")
+        return subprocess.Popen([browser, "--app=" + url, "--user-data-dir=" + profile,
+                                 "--no-first-run", "--no-default-browser-check",
+                                 "--window-size=1280,860"],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    webbrowser.open(url)
+    return None
+
+
 def wait_for_enter(message):
     print(message)
     try:
@@ -167,7 +207,7 @@ def parse_args(argv):
 
 def main(argv=None):
     args = parse_args(argv)
-    print("GoStartup - skills, projects and teams for AUI students")
+    print("GoStartup %s - skills, projects and teams for AUI students" % __version__)
     print("CSC 3326 Database Systems, Team 11")
 
     # 1. Settings (first-time setup when there are none)
@@ -190,7 +230,23 @@ def main(argv=None):
             print("Run '%s --setup' to check the database settings." % PROGRAM)
             return 1
 
-    # 2. The Flask app reads its configuration from the environment when imported
+    # 2. A GoStartup that is already running? Reuse the same one; warn about any other,
+    #    because windows and shortcuts that point to its address show that copy instead.
+    for port, info in running_gostartups(args.port):
+        if info.get("version") == __version__ and info.get("database") == settings["DB_NAME"] and not args.lan:
+            url = "http://127.0.0.1:%d/" % port
+            print()
+            print("GoStartup %s is already running at %s (database %s)." % (__version__, url, info["database"]))
+            print("Opening its window instead of starting a second copy.")
+            open_window(url + "?client=desktop", args.browser)
+            return 0
+        print()
+        print("NOTE: another GoStartup is still running at http://127.0.0.1:%d/" % port)
+        print("      (version %s, database %s)." % (info.get("version"), info.get("database", "unknown")))
+        print("      A window or shortcut that opens that address shows that copy, not this one.")
+        print("      Close it: its console window, or Task Manager > GoStartup.")
+
+    # 3. The Flask app reads its configuration from the environment when imported
     for key, value in settings.items():
         os.environ[key] = str(value)
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
@@ -203,21 +259,16 @@ def main(argv=None):
     # Marks this browser as the desktop app: no "Install the app" offer (see app/__init__.py)
     open_url = url + "?client=desktop"
     print()
-    print("GoStartup is running at %s" % url)
+    print("GoStartup %s is running at %s (database %s)" % (__version__, url, settings["DB_NAME"]))
     if args.lan:
         print("Phones on the same Wi-Fi: http://%s:%d/  (then 'Add to Home Screen')" % (lan_address(), port))
         print("The firewall may ask to allow GoStartup: allow it on private networks.")
 
-    # 3. The window
+    # 4. The window
     try:
-        browser = None if args.browser else find_app_browser()
-        if browser:
-            profile = os.path.join(user_folder("data"), "window")
-            started = time.time()
-            window = subprocess.Popen([browser, "--app=" + open_url, "--user-data-dir=" + profile,
-                                       "--no-first-run", "--no-default-browser-check",
-                                       "--window-size=1280,860"],
-                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        started = time.time()
+        window = open_window(open_url, args.browser)
+        if window is not None:
             if PLATFORM == "macos":
                 print("The GoStartup window is open. Quit it (Cmd+Q) to stop GoStartup,")
                 print("or press Ctrl+C here.")
@@ -228,7 +279,6 @@ def main(argv=None):
                 # Another GoStartup window already owned the profile and took the request
                 wait_for_enter("GoStartup opened in the existing window. Press Enter here to quit.")
         else:
-            webbrowser.open(open_url)
             wait_for_enter("GoStartup opened in your web browser. Press Enter here to quit.")
     except KeyboardInterrupt:
         pass

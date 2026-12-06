@@ -70,6 +70,7 @@
         {{ nav_link('skills.catalog', 'Skills', 'layers', ep.startswith('skills.')) }}
         {{ nav_link('insights.index', 'Insights', 'chart', ep.startswith('insights.')) }}
         {% endif %}
+        {% if admin_allowed %}{{ nav_link('admin.index', 'Database', 'database', ep.startswith('admin.')) }}{% endif %}
       </nav>
 
       <div class="band-actions navbar-right">
@@ -133,6 +134,7 @@
         {{ drawer_link(url_for('auth.login'), 'Sign in', 'user', ep == 'auth.login') }}
         {{ drawer_link(url_for('auth.register'), 'Create account', 'plus', ep == 'auth.register') }}
         {% endif %}
+        {% if admin_allowed %}{{ drawer_link(url_for('admin.index'), 'Database (add, edit, delete)', 'database', ep.startswith('admin.')) }}{% endif %}
       </ul>
       {#- Shown by app.js only when the browser offers to install the app (never in the desktop app) -#}
       {% if not desktop_client %}
@@ -173,6 +175,7 @@
         {% endif %}
       </nav>
       <p class="footer-note">CSC 3326 Database Systems &middot; Team 11 &middot; Al Akhawayn University &middot; Prototype built with Flask and PostgreSQL</p>
+      {% if admin_allowed %}<p class="footer-note footer-version" id="app-version">GoStartup {{ app_version }} &middot; database <code>{{ config.DB_NAME }}</code> &middot; {{ request.host }}</p>{% endif %}
     </div>
   </footer>
 

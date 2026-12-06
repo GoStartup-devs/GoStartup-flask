@@ -31,7 +31,7 @@ SAFE_METHODS = ("GET", "HEAD", "OPTIONS", "TRACE")
 # --------------------------------------------------------------------------
 
 # Requests that never need the signed-in account (files, the live-update stream)
-_NO_ACCOUNT_CHECK = {"static", "pwa.service_worker", "pwa.offline", "api.events"}
+_NO_ACCOUNT_CHECK = {"static", "pwa.service_worker", "pwa.offline", "api.events", "api.ping"}
 
 
 def load_current_user():
