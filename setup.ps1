@@ -2,17 +2,19 @@
 # CSC 3326                       Database Systems                        Fall 2026 #
 #                                                                                  #
 # One-step setup of GoStartup on a Windows PC.                                     #
-#   1. Python virtual environment (.venv) + packages from requirements.txt         #
-#   2. Connection test to the local PostgreSQL server                              #
-#   3. Database "gostartup" (sample data) + matching functions and triggers        #
-#   4. Copy "gostartup_dev" used by the test suites                                #
-#   5. Local settings file .env                                                    #
+#   1. Requirements: Python 3.10+ and PostgreSQL. If they are missing, the script  #
+#      explains what it would install and asks for permission first (winget).      #
+#   2. Python virtual environment (.venv) + packages from requirements.txt         #
+#   3. Connection test to the PostgreSQL server                                    #
+#   4. Database "gostartup" (sample data) + matching functions and triggers        #
+#   5. Copy "gostartup_dev" used by the test suites                                #
+#   6. Local settings file .env                                                    #
 #                                                                                  #
 # Team 11, last updated: Dec 6, 2026                                               #
 # Usage: double-click setup.cmd, or                                                #
 #        powershell -ExecutionPolicy Bypass -File .\setup.ps1 [-PgUser postgres]   #
-#        Options: -PgHost -PgPort -PgUser -DbName -Python -Psql                    #
-#                 -SkipPython -SkipDatabase -NoDevCopy -Force                      #
+#        Options: -PgHost -PgPort -PgUser -DbName -Python -Psql -CheckOnly         #
+#                 -SkipPython -SkipDatabase -NoDevCopy -Force -InstallMissing      #
 ####################################################################################
 
 [CmdletBinding()]
@@ -26,11 +28,13 @@ param(
     [switch]$SkipPython,
     [switch]$SkipDatabase,
     [switch]$NoDevCopy,
-    [switch]$Force
+    [switch]$Force,           # "yes" to re-creating databases and .env (never installs programs)
+    [switch]$InstallMissing,  # "yes" to installing missing Python/PostgreSQL without asking
+    [switch]$CheckOnly        # only report what is installed, change nothing
 )
 
-# Native programs (python, psql) report problems through their exit code, which is
-# checked after every call, so PowerShell itself must not stop on their messages.
+# Native programs (python, psql, winget) report problems through their exit code,
+# which is checked after every call, so PowerShell must not stop on their messages.
 $ErrorActionPreference = "Continue"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $Root
@@ -41,18 +45,26 @@ $VenvPython = Join-Path $Root ".venv\Scripts\python.exe"
 $EnvFile    = Join-Path $Root ".env"
 $script:PasswordWasSet = $false
 
+# Programs installed through winget when they are missing
+$PythonPackage   = "Python.Python.3.13"
+$PostgresPackage = "PostgreSQL.PostgreSQL.18"
+$PythonUrl       = "https://www.python.org/downloads/windows/"
+$PostgresUrl     = "https://www.postgresql.org/download/windows/"
+$TotalSteps      = 6
+
 # ---------------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------------
 
 function Write-Step([string]$Number, [string]$Text) {
     Write-Host ""
-    Write-Host "[$Number/5] $Text" -ForegroundColor Magenta
+    Write-Host "[$Number/$TotalSteps] $Text" -ForegroundColor Magenta
 }
 
 function Write-Ok([string]$Text)   { Write-Host "      OK   $Text" -ForegroundColor Green }
 function Write-Info([string]$Text) { Write-Host "      $Text" }
 function Write-Warn([string]$Text) { Write-Host "      NOTE $Text" -ForegroundColor Yellow }
+function Write-Miss([string]$Text) { Write-Host "      MISSING $Text" -ForegroundColor Yellow }
 
 function Clear-Password {
     if ($script:PasswordWasSet) { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
@@ -71,21 +83,34 @@ function Confirm-Choice([string]$Question) {
     return ($answer -match '^\s*(y|yes)\s*$')
 }
 
+function Update-SessionPath {
+    # Programs installed a moment ago are on the saved PATH, not yet on this window's PATH.
+    $machine = [Environment]::GetEnvironmentVariable("Path", "Machine")
+    $user = [Environment]::GetEnvironmentVariable("Path", "User")
+    $env:Path = "$machine;$user"
+}
+
 function Find-Python {
-    # Returns @(exe, extra args...) for the first Python 3.10+ found.
+    # Returns @(exe, extra args...) for the first Python 3.10+ found, or $null.
     $candidates = @()
     if ($Python) { $candidates += ,@($Python) }
     $candidates += ,@("python")
     $candidates += ,@("py", "-3")
+    # Default install folders (per user, then all users), newest first
+    $installed = @(Get-ChildItem (Join-Path $env:LOCALAPPDATA "Programs\Python\Python3*\python.exe") -ErrorAction SilentlyContinue) +
+                 @(Get-ChildItem (Join-Path $env:ProgramFiles "Python3*\python.exe") -ErrorAction SilentlyContinue)
+    foreach ($file in ($installed | Sort-Object { [int](($_.Directory.Name -replace '[^0-9]', '') + '0') } -Descending)) {
+        $candidates += ,@($file.FullName)
+    }
     foreach ($candidate in $candidates) {
         $exe = $candidate[0]
         $extra = @()
         if ($candidate.Count -gt 1) { $extra = $candidate[1..($candidate.Count - 1)] }
         if (-not (Get-Command $exe -ErrorAction SilentlyContinue)) { continue }
+        # The Microsoft Store "python" shortcut exits with 9009 when Python is not installed
         $version = & $exe @extra -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null
         if ($LASTEXITCODE -ne 0 -or -not $version) { continue }
         if ([version]"$version" -ge [version]"3.10") { return ,$candidate }
-        Write-Warn "$exe is Python $version; GoStartup needs 3.10 or newer."
     }
     return $null
 }
@@ -105,6 +130,34 @@ function Find-Psql {
         if (Test-Path $candidate) { return $candidate }
     }
     return $null
+}
+
+function Test-PortInUse([int]$Port) {
+    $listening = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
+    return [bool]$listening
+}
+
+function Read-NewPostgresPassword {
+    Write-Host ""
+    Write-Info "Choose a password for the PostgreSQL administrator account 'postgres'."
+    Write-Info "Write it down: you need it for pgAdmin/psql, and setup stores it in .env."
+    Write-Info "Use 4-64 characters: letters, digits and  _ . - ! @ # + =  (no spaces or quotes)."
+    for ($try = 1; $try -le 3; $try++) {
+        $first = Read-Host "      New 'postgres' password" -AsSecureString
+        $second = Read-Host "      Type it again" -AsSecureString
+        $plainFirst = ConvertTo-PlainText $first
+        $plainSecond = ConvertTo-PlainText $second
+        if ($plainFirst -ne $plainSecond) { Write-Warn "The two passwords are different. Try again."; continue }
+        if ($plainFirst -notmatch '^[A-Za-z0-9_.!@#+=-]{4,64}$') { Write-Warn "That password uses characters that are not allowed. Try again."; continue }
+        return $plainFirst
+    }
+    Stop-Setup "No valid password was chosen for PostgreSQL."
+}
+
+function ConvertTo-PlainText([Security.SecureString]$Secure) {
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($Secure)
+    try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
 }
 
 function Invoke-Psql([string]$Database, [string[]]$Arguments) {
@@ -130,23 +183,179 @@ if ($DbName -notmatch '^[a-z_][a-z0-9_]*$') {
     Stop-Setup "-DbName must use lowercase letters, digits and underscores only."
 }
 if ($DbName -eq "gostartup") { $DevDbName = "gostartup_dev" } else { $DevDbName = "${DbName}_dev" }
+$IsLocalServer = @("localhost", "127.0.0.1", "::1") -contains $PgHost.ToLower()
 
 Write-Host ""
 Write-Host "GoStartup setup" -ForegroundColor Magenta
 Write-Host "Folder: $Root"
 
 # ---------------------------------------------------------------------------------
-# 1. Python virtual environment
+# 1. Requirements (and, with permission, installation of what is missing)
 # ---------------------------------------------------------------------------------
 
-Write-Step 1 "Python environment"
+Write-Step 1 "Requirements"
+$needPython = $false
+if ($SkipPython) {
+    Write-Info "Python ......... not checked (-SkipPython)"
+} elseif (Test-Path $VenvPython) {
+    Write-Ok "Python ......... .venv already exists"
+} else {
+    $py = Find-Python
+    if ($py) {
+        $pyExtra = @()
+        if ($py.Count -gt 1) { $pyExtra = $py[1..($py.Count - 1)] }
+        $pyFound = & $py[0] @pyExtra -c "import sys; print(sys.version.split()[0])"
+        Write-Ok "Python ......... $pyFound ($($py -join ' '))"
+    } else {
+        Write-Miss "Python 3.10 or newer"
+        $needPython = $true
+    }
+}
+
+$script:PsqlExe = Find-Psql
+$needPostgres = $false
+if ($script:PsqlExe) {
+    Write-Ok "PostgreSQL ..... $script:PsqlExe"
+} else {
+    Write-Miss "PostgreSQL (psql was not found)"
+    $needPostgres = $true
+}
+
+$winget = Get-Command winget -ErrorAction SilentlyContinue
+if ($needPython -or $needPostgres) {
+    if ($winget) {
+        $wingetVersion = (& winget --version 2>$null | Select-Object -First 1)
+        Write-Info "winget ......... $wingetVersion (Windows Package Manager, used to install what is missing)"
+    } else {
+        Write-Miss "winget (Windows Package Manager), needed to install programs automatically"
+    }
+}
+
+if ($CheckOnly) {
+    Write-Host ""
+    if ($needPython -or $needPostgres) { Write-Host "Some requirements are missing; run setup without -CheckOnly to install them." -ForegroundColor Yellow }
+    else { Write-Host "All requirements are installed." -ForegroundColor Green }
+    exit 0
+}
+
+if ($needPostgres -and -not $IsLocalServer) {
+    Stop-Setup "psql is needed to reach the server '$PgHost'. Install PostgreSQL (it includes psql) from $PostgresUrl, or pass -Psql 'C:\path\to\psql.exe'."
+}
+
+if ($needPython -or $needPostgres) {
+    if (-not $winget) {
+        Write-Host ""
+        Write-Info "Install the missing programs by hand, then run setup again:"
+        if ($needPython)   { Write-Info "  Python 3.13      $PythonUrl  (tick 'Add python.exe to PATH')" }
+        if ($needPostgres) { Write-Info "  PostgreSQL 18    $PostgresUrl  (remember the password you choose for 'postgres')" }
+        Write-Info "winget comes with the 'App Installer' app from the Microsoft Store."
+        Stop-Setup "Python and/or PostgreSQL are missing."
+    }
+
+    $postgresPort = $PgPort
+    if ($needPostgres -and (Test-PortInUse $PgPort)) {
+        # Another program already uses the port, so the new server gets the next free one
+        for ($candidatePort = $PgPort + 1; $candidatePort -lt $PgPort + 10; $candidatePort++) {
+            if (-not (Test-PortInUse $candidatePort)) { $postgresPort = $candidatePort; break }
+        }
+    }
+
+    Write-Host ""
+    Write-Host "      GoStartup needs programs that are not installed on this PC:" -ForegroundColor Cyan
+    if ($needPython) {
+        Write-Host "      - Python 3.13 ($PythonPackage)" -ForegroundColor Cyan
+        Write-Info "          about 30 MB, installed for your Windows user only (no administrator rights),"
+        Write-Info "          added to your PATH. License: PSF License 2.0."
+    }
+    if ($needPostgres) {
+        Write-Host "      - PostgreSQL 18 database server ($PostgresPackage)" -ForegroundColor Cyan
+        Write-Info "          about 400 MB download and 1 GB on disk, installed for all users as a Windows"
+        Write-Info "          service that starts with Windows, listening on port $postgresPort (this PC only),"
+        Write-Info "          with the psql command line tools and pgAdmin. License: PostgreSQL License."
+        Write-Info "          Needs administrator rights: Windows will show a User Account Control prompt."
+        Write-Info "          You will choose the password of its 'postgres' administrator account."
+    }
+    Write-Info "They are downloaded from their official publishers through winget, the Windows"
+    Write-Info "Package Manager. Installing them means you accept their license terms."
+    Write-Host ""
+    if ($InstallMissing) {
+        Write-Info "-InstallMissing was given: installing without asking."
+        $approved = $true
+    } else {
+        $answer = Read-Host "      Install them now? [y/N]"
+        $approved = ($answer -match '^\s*(y|yes)\s*$')
+    }
+    if (-not $approved) {
+        Write-Host ""
+        Write-Info "Nothing was installed. To install by hand instead:"
+        if ($needPython)   { Write-Info "  Python 3.13      $PythonUrl  (tick 'Add python.exe to PATH')" }
+        if ($needPostgres) { Write-Info "  PostgreSQL 18    $PostgresUrl" }
+        Stop-Setup "Python and/or PostgreSQL are missing. Run setup again once they are installed."
+    }
+
+    if ($needPython) {
+        Write-Host ""
+        Write-Info "Installing Python 3.13 with winget..."
+        & winget install --id $PythonPackage --exact --source winget --scope user --silent `
+            --accept-package-agreements --accept-source-agreements --disable-interactivity `
+            --override "/quiet InstallAllUsers=0 InstallLauncherAllUsers=0 PrependPath=1 Include_test=0"
+        if ($LASTEXITCODE -ne 0) {
+            Stop-Setup "winget could not install Python (exit code $LASTEXITCODE). Install it by hand from $PythonUrl, then run setup again."
+        }
+        Update-SessionPath
+        if (-not (Find-Python)) {
+            Stop-Setup "Python was installed but this window cannot see it yet. Close this window and run setup again."
+        }
+        Write-Ok "Python installed"
+    }
+
+    if ($needPostgres) {
+        if ($InstallMissing -and ("$env:PGPASSWORD" -match '^[A-Za-z0-9_.!@#+=-]{4,64}$')) {
+            Write-Info "Using the password in PGPASSWORD for the new 'postgres' account."
+            $newPassword = $env:PGPASSWORD
+        } else {
+            $newPassword = Read-NewPostgresPassword
+        }
+        Write-Host ""
+        Write-Info "Installing PostgreSQL 18 with winget. This can take several minutes;"
+        Write-Info "approve the Windows administrator prompt when it appears..."
+        $installerArgs = "--mode unattended --unattendedmodeui minimal --superpassword $newPassword " +
+                         "--serverport $postgresPort --disable-components stackbuilder"
+        & winget install --id $PostgresPackage --exact --source winget --silent `
+            --accept-package-agreements --accept-source-agreements --disable-interactivity `
+            --override $installerArgs
+        $wingetCode = $LASTEXITCODE
+        $installerArgs = $null
+        if ($wingetCode -ne 0) {
+            Stop-Setup "winget could not install PostgreSQL (exit code $wingetCode). If you declined the administrator prompt, run setup again; otherwise install it by hand from $PostgresUrl."
+        }
+        Update-SessionPath
+        $script:PsqlExe = Find-Psql
+        if (-not $script:PsqlExe) {
+            Stop-Setup "PostgreSQL was installed but psql was not found. Close this window and run setup again."
+        }
+        # From here on, connect as the new administrator account
+        $PgUser = "postgres"
+        $PgPort = $postgresPort
+        $env:PGPASSWORD = $newPassword
+        $script:PasswordWasSet = $true
+        $newPassword = $null
+        Write-Ok "PostgreSQL installed (port $PgPort, user 'postgres')"
+    }
+}
+
+# ---------------------------------------------------------------------------------
+# 2. Python virtual environment
+# ---------------------------------------------------------------------------------
+
+Write-Step 2 "Python environment"
 if ($SkipPython) {
     Write-Info "Skipped (-SkipPython)."
 } else {
     if (-not (Test-Path $VenvPython)) {
         $py = Find-Python
         if (-not $py) {
-            Stop-Setup "Python 3.10 or newer was not found. Install it from https://www.python.org/downloads/ (tick 'Add python.exe to PATH'), then run setup again."
+            Stop-Setup "Python 3.10 or newer was not found. Install it from $PythonUrl (tick 'Add python.exe to PATH'), then run setup again."
         }
         $pyExe = $py[0]
         $pyExtra = @()
@@ -165,13 +374,12 @@ if ($SkipPython) {
 }
 
 # ---------------------------------------------------------------------------------
-# 2. PostgreSQL connection
+# 3. PostgreSQL connection
 # ---------------------------------------------------------------------------------
 
-Write-Step 2 "PostgreSQL connection"
-$script:PsqlExe = Find-Psql
+Write-Step 3 "PostgreSQL connection"
 if (-not $script:PsqlExe) {
-    Stop-Setup "psql was not found. Install PostgreSQL from https://www.postgresql.org/download/windows/ or pass -Psql 'C:\path\to\psql.exe'."
+    Stop-Setup "psql was not found. Install PostgreSQL from $PostgresUrl or pass -Psql 'C:\path\to\psql.exe'."
 }
 Write-Info "psql: $script:PsqlExe"
 
@@ -180,18 +388,21 @@ if (-not $PgUser) {
     if ($typed) { $PgUser = $typed.Trim() } else { $PgUser = "postgres" }
 }
 if ($env:PGPASSWORD) {
-    Write-Info "Using the password already set in the PGPASSWORD environment variable."
+    if (-not $script:PasswordWasSet) { Write-Info "Using the password already set in the PGPASSWORD environment variable." }
 } else {
     $secure = Read-Host "      PostgreSQL password for user '$PgUser'" -AsSecureString
-    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-    try { $env:PGPASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
-    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+    $env:PGPASSWORD = ConvertTo-PlainText $secure
     $script:PasswordWasSet = $true
 }
 $env:PGCLIENTENCODING = "UTF8"
 $env:PGOPTIONS = "-c client_min_messages=warning"   # hide harmless NOTICE lines
 
-$serverVersion = Get-PsqlValue "postgres" "SHOW server_version"
+$serverVersion = $null
+for ($attempt = 1; $attempt -le 10 -and -not $serverVersion; $attempt++) {
+    $serverVersion = Get-PsqlValue "postgres" "SHOW server_version"
+    # A server installed a moment ago may need a few seconds before it accepts connections
+    if (-not $serverVersion -and $needPostgres) { Start-Sleep -Seconds 3 } else { break }
+}
 if (-not $serverVersion) {
     Stop-Setup "Could not connect to PostgreSQL at ${PgHost}:$PgPort as '$PgUser'. Check that the server is running and the user name and password are right."
 }
@@ -203,10 +414,10 @@ if ($canCreate -ne "t" -and -not $SkipDatabase) {
 }
 
 # ---------------------------------------------------------------------------------
-# 3. Database + matching functions and triggers
+# 4. Database + matching functions and triggers
 # ---------------------------------------------------------------------------------
 
-Write-Step 3 "Database '$DbName'"
+Write-Step 4 "Database '$DbName'"
 if ($SkipDatabase) {
     Write-Info "Skipped (-SkipDatabase)."
 } else {
@@ -249,10 +460,10 @@ if ($SkipDatabase) {
 }
 
 # ---------------------------------------------------------------------------------
-# 4. Copy used by the test suites
+# 5. Copy used by the test suites
 # ---------------------------------------------------------------------------------
 
-Write-Step 4 "Test copy '$DevDbName'"
+Write-Step 5 "Test copy '$DevDbName'"
 if ($SkipDatabase -or $NoDevCopy) {
     Write-Info "Skipped."
 } else {
@@ -274,10 +485,10 @@ if ($SkipDatabase -or $NoDevCopy) {
 }
 
 # ---------------------------------------------------------------------------------
-# 5. Settings file .env
+# 6. Settings file .env
 # ---------------------------------------------------------------------------------
 
-Write-Step 5 "Settings file .env"
+Write-Step 6 "Settings file .env"
 $writeEnv = $true
 if (Test-Path $EnvFile) {
     $writeEnv = Confirm-Choice ".env already exists. Overwrite it with the settings used now?"
@@ -299,7 +510,7 @@ if ($writeEnv) {
     )
     # UTF-8 without BOM, so python-dotenv reads the first key correctly
     [IO.File]::WriteAllText($EnvFile, (($lines -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding $false))
-    Write-Ok ".env written (DB_NAME=$DbName, DB_USER=$PgUser)"
+    Write-Ok ".env written (DB_NAME=$DbName, DB_USER=$PgUser, DB_PORT=$PgPort)"
 } else {
     Write-Info "Keeping the existing .env."
 }
