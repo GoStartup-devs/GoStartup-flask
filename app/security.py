@@ -30,9 +30,42 @@ SAFE_METHODS = ("GET", "HEAD", "OPTIONS", "TRACE")
 # Current user
 # --------------------------------------------------------------------------
 
+# Requests that never need the signed-in account (files, the live-update stream)
+_NO_ACCOUNT_CHECK = {"static", "pwa.service_worker", "pwa.offline", "api.events"}
+
+
 def load_current_user():
-    """before_request hook: expose the signed-in user as g.user (dict or None)."""
-    g.user = session.get("user")
+    """before_request hook: expose the signed-in user as g.user (dict or None).
+
+    The session lives in a browser cookie, so it can outlive the account it names:
+    the database was re-created (setup, --reset-database), the student or faculty
+    row was deleted, or the app now uses another database (gostartup vs
+    gostartup_dev). Such a session is signed out with a message instead of
+    breaking the pages (the dashboard used to answer 404). Only the "user" entry
+    is removed, so the CSRF token of a pending form stays valid.
+    """
+    user = session.get("user")
+    g.user = user
+    if not user or request.endpoint in _NO_ACCOUNT_CHECK or request.endpoint is None:
+        return
+    import psycopg
+    from app.db import query_one
+    # Fixed table/column names (never user input); the id is a bound parameter.
+    if user.get("kind") == "faculty":
+        sql = "SELECT 1 AS found FROM faculty WHERE faculty_id = %s"
+    else:
+        sql = "SELECT 1 AS found FROM student WHERE student_id = %s"
+    try:
+        found = query_one(sql, (user.get("id"),))
+    except psycopg.Error:
+        return   # database unreachable: the page itself reports the problem
+    if found is None:
+        session.pop("user", None)
+        g.user = None
+        g.stale_sign_out = True
+        flash("You were signed out because %s is no longer in this database (it may have "
+              "been reset or changed). Please sign in again." % (user.get("name") or "your account"),
+              "warning")
 
 
 def login_user(kind, user_id, name, email):
@@ -71,7 +104,8 @@ def current_faculty_id():
 # --------------------------------------------------------------------------
 
 def _redirect_to_login():
-    flash("Please sign in to continue.", "warning")
+    if not g.get("stale_sign_out"):   # that message already says to sign in again
+        flash("Please sign in to continue.", "warning")
     return redirect(url_for("auth.login", next=request.full_path.rstrip("?")))
 
 

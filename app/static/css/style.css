@@ -411,6 +411,8 @@ html.js .autosubmit-fallback { display: none; }
   letter-spacing: -0.03em;
 }
 .band-brand:hover { text-decoration: none; }
+/* Stay white on the purple band: the general a:hover / a:focus colors are more specific */
+.band-brand:hover, .band-brand:focus, .band-brand:visited, .band-brand:active { color: #fff; }
 .band-brand img { width: 36px; height: 36px; border-radius: 11px; box-shadow: 0 4px 12px rgba(20, 21, 26, .18); }
 .band-nav {
   grid-area: nav;

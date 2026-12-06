@@ -183,6 +183,30 @@ def main():
     if 'rel="manifest"' in page or "data-install-app" in page or 'data-client="desktop"' not in page:
         problems.append("desktop-app pages must not offer to install the app")
 
+    # A session whose account is gone (database re-created, row deleted, other database)
+    # is signed out with a message instead of a 404 on the dashboard.
+    for kind, missing_id in (("student", 987654), ("faculty", 987654)):
+        stale = app.test_client()
+        with stale.session_transaction() as sess:
+            sess["user"] = {"kind": kind, "id": missing_id, "name": "Ghost User", "email": "ghost@aui.ma"}
+        resp = stale.get("/dashboard")
+        follow = stale.get(resp.headers.get("Location", "/login")).get_data(as_text=True)
+        print(f"  stale {kind} session: GET /dashboard -> {resp.status_code} {resp.headers.get('Location')}")
+        if resp.status_code != 302 or "/login" not in resp.headers.get("Location", ""):
+            problems.append(f"stale {kind} session should be redirected to sign in, got {resp.status_code}")
+        if "no longer in this database" not in follow:
+            problems.append(f"stale {kind} session: sign-in page should explain the sign-out")
+        with stale.session_transaction() as sess:
+            if "user" in sess:
+                problems.append(f"stale {kind} session was not cleared")
+    stale = app.test_client()
+    with stale.session_transaction() as sess:
+        sess["user"] = {"kind": "student", "id": 987654, "name": "Ghost User", "email": "ghost@aui.ma"}
+    resp = stale.post("/profile/interests", data={"interest": "Ghost"})
+    print(f"  stale student session: POST /profile/interests -> {resp.status_code} {resp.headers.get('Location')}")
+    if resp.status_code != 302 or "/login" not in resp.headers.get("Location", ""):
+        problems.append(f"stale session POST should be redirected to sign in, got {resp.status_code}")
+
     print()
     if problems:
         print("PROBLEMS:")
