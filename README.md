@@ -75,6 +75,7 @@ Documents:
 
 ```
 gostartup/
+  setup.cmd, setup.ps1    one-step setup on a new PC (section 4.1)
   run.py                  development server (python run.py)
   config.py               settings read from .env
   requirements.txt        Flask, psycopg[binary], python-dotenv
@@ -100,8 +101,54 @@ gostartup/
 
 ## 4. Setup (Windows PowerShell)
 
-Requirements: Python 3.11 or newer, PostgreSQL 18 (`psql` on the PATH or called with its
-full path, for example `& "C:\Program Files\PostgreSQL\18\bin\psql.exe"`).
+Requirements: Python 3.11 or newer (3.10 works), and PostgreSQL 18 (other recent versions
+should work) with its default `postgres` user or any user allowed to create databases.
+
+Every PC gets its **own** copy of the database with the same sample data, so the demo
+accounts work everywhere. The app finds the database through the local `.env` file only,
+and nothing in the code is tied to one computer.
+
+### 4.1 One-step setup (recommended)
+
+```powershell
+git clone https://github.com/GoStartup-devs/GoStartup-flask.git gostartup
+cd gostartup
+.\setup.cmd
+```
+
+You can also double-click `setup.cmd` in File Explorer. It runs `setup.ps1`, which:
+
+1. creates `.venv` and installs `requirements.txt`;
+2. asks for your PostgreSQL user (Enter = `postgres`) and password, and tests the connection;
+3. creates the `gostartup` database from `database\ziad_belcadi_team_11_database_setup.sql`
+   and installs `database\team_11_triggers_and_functions.sql`;
+4. creates `gostartup_dev`, the copy used by the test suites;
+5. writes your `.env` with a random `SECRET_KEY`, then checks that the app can connect.
+
+It asks before it replaces an existing database or `.env`, so it is safe to run again.
+After it prints "GoStartup is ready", start the app with
+`.\.venv\Scripts\python.exe run.py`.
+
+| Option | Effect |
+|---|---|
+| `-PgUser postgres` | PostgreSQL user (otherwise it asks) |
+| `-PgHost`, `-PgPort` | another server, default `localhost` and `5432` |
+| `-DbName name` | another database name (the test copy becomes `name_dev`) |
+| `-Psql "C:\...\psql.exe"`, `-Python "C:\...\python.exe"` | programs that are not on the PATH |
+| `-SkipPython`, `-SkipDatabase`, `-NoDevCopy` | skip a part |
+| `-Force` | answer "yes" to every question (re-creates the databases and `.env`) |
+
+For example, from PowerShell: `powershell -ExecutionPolicy Bypass -File .\setup.ps1 -PgUser postgres`.
+If `$env:PGPASSWORD` is already set, the script uses it instead of asking.
+
+**One shared database for the whole team (optional).** Point `DB_HOST`, `DB_USER` and
+`DB_PASSWORD` in everyone's `.env` at the same PostgreSQL server: a free hosted one, or one
+teammate's PC on the same network (that PC must allow remote connections in
+`postgresql.conf` / `pg_hba.conf`). Nothing in the code changes. Hosted services usually do
+not allow `DROP DATABASE`, so there you load only the `CREATE TABLE`/`INSERT` part of the setup
+script, then the triggers script.
+
+### 4.2 Manual setup
 
 ```powershell
 # 1. Python environment
@@ -200,7 +247,7 @@ The suites use a **copy** of the database named `gostartup_dev`, never `gostartu
 deletes the rows it creates.
 
 ```powershell
-# one-time: create the copy (no one must be connected to gostartup)
+# one-time: create the copy (setup.ps1 already does this; no one must be connected to gostartup)
 psql -U postgres -c "CREATE DATABASE gostartup_dev TEMPLATE gostartup"
 
 $env:DB_NAME = "gostartup_dev"
