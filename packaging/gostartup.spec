@@ -2,14 +2,17 @@
 ####################################################################################
 # CSC 3326                       Database Systems                        Fall 2026 #
 #                                                                                  #
-# PyInstaller recipe for GoStartup.exe: one file containing Python, Flask,         #
-# psycopg (with libpq), the app's templates and static files, and the two SQL      #
-# scripts used by the first-run setup. Build it with build_exe.ps1.                #
+# PyInstaller recipe for the GoStartup desktop app: one file containing Python,    #
+# Flask, psycopg (with libpq), the app's templates and static files, and the two   #
+# SQL scripts used by the first-run setup. PyInstaller builds for the system it    #
+# runs on: GoStartup.exe on Windows (build_exe.ps1), GoStartup on macOS and Linux  #
+# (build_app.sh). The GitHub Actions workflow builds all three.                    #
 #                                                                                  #
 # Team 11, last updated: Dec 6, 2026                                               #
 ####################################################################################
 
 import os
+import sys
 
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
@@ -55,7 +58,8 @@ exe = EXE(
     [],
     name="GoStartup",
     console=True,          # the console shows the first-run setup and the status
-    icon=here("app", "static", "img", "icons", "icon-512.png"),
+    # Windows and macOS show an icon (converted from the PNG by Pillow); Linux has none
+    icon=here("app", "static", "img", "icons", "icon-512.png") if sys.platform in ("win32", "darwin") else None,
     upx=False,
     debug=False,
     strip=False,

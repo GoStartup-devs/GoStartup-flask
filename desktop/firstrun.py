@@ -1,9 +1,9 @@
 ####################################################################################
 # CSC 3326                       Database Systems                        Fall 2026 #
 #                                                                                  #
-# First-run setup used by GoStartup.exe:                                           #
+# First-run setup used by the GoStartup desktop app (Windows, macOS, Linux):       #
 #   - finds the PostgreSQL server, and, only with the user's permission,          #
-#     installs PostgreSQL 18 through winget when it is missing                     #
+#     installs it when it is missing (winget / Homebrew / apt or dnf)              #
 #   - asks for the PostgreSQL user and password and tests them                     #
 #   - creates the gostartup database (sample data + triggers) with psycopg,        #
 #     so psql is not needed                                                        #
@@ -31,9 +31,22 @@ SETUP_SQL = "ziad_belcadi_team_11_database_setup.sql"
 TRIGGERS_SQL = "team_11_triggers_and_functions.sql"
 EXPECTED_TRIGGERS = 10
 
-POSTGRES_PACKAGE = "PostgreSQL.PostgreSQL.18"
-POSTGRES_URL = "https://www.postgresql.org/download/windows/"
+if sys.platform.startswith("win"):
+    PLATFORM = "windows"
+elif sys.platform == "darwin":
+    PLATFORM = "macos"
+else:
+    PLATFORM = "linux"
+
+WINGET_PACKAGE = "PostgreSQL.PostgreSQL.18"
+BREW_FORMULA = "postgresql@18"
+POSTGRES_URL = {
+    "windows": "https://www.postgresql.org/download/windows/",
+    "macos": "https://postgresapp.com/  (or https://www.postgresql.org/download/macosx/)",
+    "linux": "https://www.postgresql.org/download/linux/",
+}[PLATFORM]
 PASSWORD_RULE = re.compile(r"^[A-Za-z0-9_.!@#+=-]{4,64}$")
+LINUX_SOCKET_DIRS = ("/var/run/postgresql", "/run/postgresql", "/tmp")
 
 
 # ---------------------------------------------------------------------------------
@@ -41,7 +54,7 @@ PASSWORD_RULE = re.compile(r"^[A-Za-z0-9_.!@#+=-]{4,64}$")
 # ---------------------------------------------------------------------------------
 
 def resource_path(*parts):
-    """Path of a file shipped with the program (inside GoStartup.exe, or the repo)."""
+    """Path of a file shipped with the program (inside the app, or the repo)."""
     base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     return os.path.join(base, *parts)
 
@@ -60,6 +73,16 @@ def ask_yes_no(prompt):
     return input("  %s [y/N]: " % prompt).strip().lower() in ("y", "yes")
 
 
+def os_user():
+    return getpass.getuser()
+
+
+def default_db_user():
+    """Windows installers create 'postgres' with a password; Homebrew, Postgres.app and
+    GoStartup's Linux setup use a role named after the computer account instead."""
+    return "postgres" if PLATFORM == "windows" else os_user()
+
+
 def port_open(host, port, timeout=1.0):
     """True when something accepts TCP connections on host:port."""
     try:
@@ -69,22 +92,62 @@ def port_open(host, port, timeout=1.0):
         return False
 
 
+def linux_socket_dir(port=5432):
+    """Directory of the local PostgreSQL socket on Linux (used for password-free sign-in)."""
+    for folder in LINUX_SOCKET_DIRS:
+        if os.path.exists(os.path.join(folder, ".s.PGSQL.%d" % int(port))):
+            return folder
+    return None
+
+
+def server_reachable(host, port):
+    if host.startswith("/"):
+        return os.path.exists(os.path.join(host, ".s.PGSQL.%d" % int(port)))
+    return port_open(host, port, timeout=2)
+
+
+def run(command):
+    """Run an installer command in this terminal (the user can see and answer it)."""
+    say("$ " + " ".join(command))
+    return subprocess.run(command).returncode
+
+
 def installed_postgres():
-    """Folders of PostgreSQL versions installed in the default place, newest first."""
-    root = os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "PostgreSQL")
-    found = glob.glob(os.path.join(root, "*", "bin", "pg_ctl.exe"))
-    return sorted((os.path.dirname(os.path.dirname(p)) for p in found),
-                  key=lambda p: int(re.sub(r"\D", "", os.path.basename(p)) or 0), reverse=True)
+    """Places where a PostgreSQL server seems to be installed, newest first."""
+    if PLATFORM == "windows":
+        root = os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "PostgreSQL")
+        patterns = [os.path.join(root, "*", "bin", "pg_ctl.exe")]
+    elif PLATFORM == "macos":
+        patterns = ["/opt/homebrew/opt/postgresql*/bin/pg_ctl", "/usr/local/opt/postgresql*/bin/pg_ctl",
+                    "/Applications/Postgres.app/Contents/Versions/*/bin/pg_ctl"]
+    else:
+        patterns = ["/usr/lib/postgresql/*/bin/pg_ctl", "/usr/pgsql-*/bin/pg_ctl", "/usr/bin/pg_ctl"]
+    found = []
+    for pattern in patterns:
+        found += glob.glob(pattern)
+    if not found and shutil.which("pg_ctl"):
+        found.append(shutil.which("pg_ctl"))
+    return sorted(set(found), reverse=True)
+
+
+def start_hint():
+    if PLATFORM == "windows":
+        return ["If it is stopped: press the Windows key, open 'Services', find",
+                "'postgresql-x64-NN' and click Start."]
+    if PLATFORM == "macos":
+        return ["If it is stopped: run 'brew services start %s' in Terminal," % BREW_FORMULA,
+                "or open Postgres.app and click Start."]
+    return ["If it is stopped: run 'sudo systemctl start postgresql' in a terminal."]
 
 
 def connect_kwargs(settings, dbname=None):
     return dict(host=settings["DB_HOST"], port=int(settings["DB_PORT"]),
-                user=settings["DB_USER"], password=settings["DB_PASSWORD"],
+                user=settings["DB_USER"], password=settings.get("DB_PASSWORD", ""),
                 dbname=dbname or settings["DB_NAME"], connect_timeout=5)
 
 
 def short_error(error):
-    """First line of a psycopg error, without the long connection details."""
+    """Last line of a psycopg error, without the long connection details."""
     text = str(error).strip().splitlines()
     return text[-1] if text else error.__class__.__name__
 
@@ -95,10 +158,10 @@ def short_error(error):
 
 def write_settings(path, settings):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    password = settings["DB_PASSWORD"].replace("\\", "\\\\").replace('"', '\\"')
+    password = settings.get("DB_PASSWORD", "").replace("\\", "\\\\").replace('"', '\\"')
     lines = [
-        "# GoStartup settings, written by the first-run setup of GoStartup.exe.",
-        "# Run 'GoStartup.exe --setup' to change them.",
+        "# GoStartup settings, written by the first-run setup of the GoStartup desktop app.",
+        "# Start GoStartup with --setup to change them.",
         "DB_HOST=%s" % settings["DB_HOST"],
         "DB_PORT=%s" % settings["DB_PORT"],
         "DB_NAME=%s" % settings["DB_NAME"],
@@ -106,8 +169,10 @@ def write_settings(path, settings):
         'DB_PASSWORD="%s"' % password,
         "SECRET_KEY=%s" % settings.get("SECRET_KEY", secrets.token_hex(32)),
     ]
-    with open(path, "w", encoding="utf-8", newline="\r\n") as f:
+    with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
+    if PLATFORM != "windows":
+        os.chmod(path, 0o600)   # the file holds a password: owner only
 
 
 # ---------------------------------------------------------------------------------
@@ -130,82 +195,157 @@ def choose_new_password():
     return None
 
 
-def offer_postgres_install(port):
-    """Explain what would be installed and, only if the user agrees, install it.
-    Returns (port, password) of the new server, or None."""
-    winget = shutil.which("winget")
+def create_linux_role(user):
+    """Create a PostgreSQL role named after the Linux account (sign-in without password)."""
+    say("GoStartup can create the PostgreSQL role '%s' (allowed to create databases)." % user)
+    say("Linux then signs you in through the local socket, so no password is needed.")
+    say("This uses sudo, so you may be asked for your Linux password.")
+    if not ask_yes_no("Create the role now?"):
+        return False
+    return run(["sudo", "-u", "postgres", "createuser", "--createdb", user]) == 0
+
+
+def wait_until_ready(check, seconds=120):
+    for _ in range(seconds // 2):
+        if check():
+            return True
+        time.sleep(2)
+    return False
+
+
+def describe_install(port, manager):
     say()
-    say("GoStartup needs a PostgreSQL database server, which is not installed on this PC.")
-    say("Everything else (Python, Flask, the app) is already inside GoStartup.exe.")
+    say("GoStartup needs a PostgreSQL database server, which is not installed on this computer.")
+    say("Everything else (Python, Flask, the app) is already inside the GoStartup app.")
     say()
     say("It can install for you:")
-    say("  PostgreSQL 18 database server (%s)" % POSTGRES_PACKAGE)
-    say("    about 400 MB download and 1 GB on disk, installed for all users as a Windows")
-    say("    service that starts with Windows, listening on port %d (this PC only)," % port)
-    say("    with the psql command line tools and pgAdmin. License: PostgreSQL License.")
-    say("    Needs administrator rights: Windows will show a User Account Control prompt.")
-    say("    You will choose the password of its 'postgres' administrator account.")
-    say("It is downloaded from its official publisher through winget, the Windows Package")
-    say("Manager. Installing it means you accept its license terms.")
+    if PLATFORM == "windows":
+        say("  PostgreSQL 18 database server (winget package %s)" % WINGET_PACKAGE)
+        say("    about 400 MB download and 1 GB on disk, installed for all users as a Windows")
+        say("    service that starts with Windows, listening on port %d (this PC only)," % port)
+        say("    with the psql command line tools and pgAdmin. License: PostgreSQL License.")
+        say("    Needs administrator rights: Windows will show a User Account Control prompt.")
+        say("    You will choose the password of its 'postgres' administrator account.")
+        say("It is downloaded from its official publisher through winget, the Windows Package")
+        say("Manager. Installing it means you accept its license terms.")
+    elif PLATFORM == "macos":
+        say("  PostgreSQL 18 database server (Homebrew formula %s)" % BREW_FORMULA)
+        say("    about 30 MB download, installed in Homebrew's folder and started as a")
+        say("    background service ('brew services') that listens on localhost:5432 only.")
+        say("    Your macOS account '%s' becomes its administrator; no password is needed" % os_user())
+        say("    on this Mac. License: PostgreSQL License.")
+        say("It is installed with Homebrew. Installing it means you accept its license terms.")
+    else:
+        package = "postgresql" if manager == "apt-get" else "postgresql-server"
+        say("  PostgreSQL database server (your distribution's '%s' package, via %s)" % (package, manager))
+        say("    about 50 MB, installed for the whole system and started as a system service")
+        say("    that listens on this computer only. License: PostgreSQL License.")
+        say("    Needs administrator rights: sudo will ask for your Linux password.")
+        say("    Then a PostgreSQL role named '%s' is created, so you sign in without a" % os_user())
+        say("    password through the local socket.")
+        say("Installing it means you accept its license terms.")
     say()
-    if not winget:
-        say("winget (the Windows Package Manager) is not available on this PC, so please")
-        say("install PostgreSQL by hand from %s" % POSTGRES_URL)
-        say("(remember the password you choose), then start GoStartup again.")
-        return None
-    if not ask_yes_no("Install PostgreSQL 18 now?"):
-        say("Nothing was installed. You can install it by hand from %s" % POSTGRES_URL)
-        return None
-    password = choose_new_password()
-    if not password:
-        say("No valid password was chosen; nothing was installed.")
-        return None
-    say()
-    say("Installing PostgreSQL 18. This can take several minutes; approve the Windows")
-    say("administrator prompt when it appears...")
-    override = ("--mode unattended --unattendedmodeui minimal --superpassword %s "
-                "--serverport %d --disable-components stackbuilder" % (password, port))
-    result = subprocess.run([winget, "install", "--id", POSTGRES_PACKAGE, "--exact",
-                             "--source", "winget", "--silent",
-                             "--accept-package-agreements", "--accept-source-agreements",
-                             "--disable-interactivity", "--override", override])
-    if result.returncode != 0:
-        say("winget could not install PostgreSQL (exit code %s). If you declined the" % result.returncode)
-        say("administrator prompt, start GoStartup again; otherwise install it by hand from")
+
+
+def offer_postgres_install(port):
+    """Explain what would be installed and, only if the user agrees, install it.
+    Returns (host, port, user, password) for the new server, or None."""
+    if PLATFORM == "windows":
+        manager = shutil.which("winget")
+    elif PLATFORM == "macos":
+        manager = shutil.which("brew")
+    else:
+        manager = "apt-get" if shutil.which("apt-get") else ("dnf" if shutil.which("dnf") else None)
+    describe_install(port, manager)
+
+    if not manager:
+        tool = {"windows": "winget (the Windows Package Manager)", "macos": "Homebrew (https://brew.sh)",
+                "linux": "apt-get or dnf"}[PLATFORM]
+        say("%s is not available, so please install PostgreSQL by hand:" % tool)
         say(POSTGRES_URL)
+        say("then start GoStartup again.")
         return None
-    say("Waiting for the new server to start...")
-    for _ in range(60):
-        if port_open("localhost", port):
-            say("PostgreSQL is installed and running on port %d." % port)
-            return port, password
-        time.sleep(2)
-    say("PostgreSQL was installed but is not answering yet. Restart the PC, then start GoStartup again.")
-    return None
+    if not ask_yes_no("Install PostgreSQL now?"):
+        say("Nothing was installed. You can install it by hand: %s" % POSTGRES_URL)
+        return None
+
+    if PLATFORM == "windows":
+        password = choose_new_password()
+        if not password:
+            say("No valid password was chosen; nothing was installed.")
+            return None
+        say()
+        say("Installing PostgreSQL 18. This can take several minutes; approve the Windows")
+        say("administrator prompt when it appears...")
+        override = ("--mode unattended --unattendedmodeui minimal --superpassword %s "
+                    "--serverport %d --disable-components stackbuilder" % (password, port))
+        code = subprocess.run([manager, "install", "--id", WINGET_PACKAGE, "--exact", "--source", "winget",
+                               "--silent", "--accept-package-agreements", "--accept-source-agreements",
+                               "--disable-interactivity", "--override", override]).returncode
+        if code != 0:
+            say("winget could not install PostgreSQL (exit code %s). If you declined the" % code)
+            say("administrator prompt, start GoStartup again; otherwise install it by hand.")
+            return None
+        if not wait_until_ready(lambda: port_open("localhost", port)):
+            say("PostgreSQL was installed but is not answering yet. Restart the PC and start GoStartup again.")
+            return None
+        return "localhost", port, "postgres", password
+
+    if PLATFORM == "macos":
+        if run([manager, "install", BREW_FORMULA]) != 0 or run([manager, "services", "start", BREW_FORMULA]) != 0:
+            say("Homebrew could not install or start PostgreSQL. Install Postgres.app instead:")
+            say(POSTGRES_URL)
+            return None
+        if not wait_until_ready(lambda: port_open("localhost", 5432)):
+            say("PostgreSQL was installed but is not answering yet. Start GoStartup again in a minute.")
+            return None
+        return "localhost", 5432, os_user(), ""
+
+    # Linux
+    if manager == "apt-get":
+        steps = [["sudo", "apt-get", "update"], ["sudo", "apt-get", "install", "-y", "postgresql"]]
+    else:
+        steps = [["sudo", "dnf", "install", "-y", "postgresql-server", "postgresql"],
+                 ["sudo", "postgresql-setup", "--initdb"],
+                 ["sudo", "systemctl", "enable", "--now", "postgresql"]]
+    for step in steps:
+        if run(step) != 0:
+            say("The installation stopped (see the messages above). Install PostgreSQL by hand:")
+            say(POSTGRES_URL)
+            return None
+    if not wait_until_ready(lambda: linux_socket_dir() is not None):
+        say("PostgreSQL was installed but is not answering. Try 'sudo systemctl start postgresql'.")
+        return None
+    user = os_user()
+    if run(["sudo", "-u", "postgres", "createuser", "--createdb", user]) != 0:
+        say("Could not create the PostgreSQL role '%s' (maybe it already exists)." % user)
+    return linux_socket_dir(), 5432, user, ""
 
 
 def find_server():
-    """Returns (host, port, new_password_or_None), or None when setup cannot go on."""
-    host = "localhost"
-    if port_open(host, 5432):
-        return host, 5432, None
-    folders = installed_postgres()
-    if not folders:
+    """Returns (host, port, user, password) where user/password are known only for a
+    server installed just now, or None when setup cannot go on."""
+    if port_open("localhost", 5432):
+        if PLATFORM == "linux" and linux_socket_dir():
+            return linux_socket_dir(), 5432, None, None
+        return "localhost", 5432, None, None
+    if PLATFORM == "linux" and linux_socket_dir():
+        return linux_socket_dir(), 5432, None, None
+    places = installed_postgres()
+    if not places:
         port = 5432
         while port_open("127.0.0.1", port, 0.3) and port < 5442:
             port += 1
-        installed = offer_postgres_install(port)
-        if not installed:
-            return None
-        return host, installed[0], installed[1]
+        return offer_postgres_install(port)
     # Installed, but nothing answers on 5432: stopped service or another port
-    say("PostgreSQL is installed (%s) but does not answer on port 5432." % folders[0])
-    say("If it is stopped: press the Windows key, open 'Services', find 'postgresql-x64-NN'")
-    say("and click Start. If it uses another port, type that port below.")
+    say("PostgreSQL is installed (%s) but does not answer on port 5432." % places[0])
+    for line in start_hint():
+        say(line)
+    say("If it uses another port, type that port below.")
     for _ in range(3):
         port = ask("PostgreSQL port", "5432")
-        if port.isdigit() and port_open(host, int(port)):
-            return host, int(port), None
+        if port.isdigit() and port_open("localhost", int(port)):
+            return "localhost", int(port), None, None
         say("Nothing answers on port %s yet." % port)
     return None
 
@@ -291,6 +431,30 @@ def prepare_database(settings, reset=False):
 # The wizard
 # ---------------------------------------------------------------------------------
 
+def sign_in(settings, current):
+    """Ask for the PostgreSQL user and password until they work. Returns True on success."""
+    default_user = current.get("DB_USER") or default_db_user()
+    for _ in range(3):
+        settings["DB_USER"] = ask("PostgreSQL user name", default_user)
+        hint = "" if PLATFORM == "windows" else " (press Enter if none)"
+        settings["DB_PASSWORD"] = getpass.getpass("  Password for '%s'%s: " % (settings["DB_USER"], hint))
+        try:
+            with psycopg.connect(**connect_kwargs(settings, "postgres")) as conn:
+                allowed = conn.execute("SELECT rolcreatedb OR rolsuper FROM pg_roles "
+                                       "WHERE rolname = current_user").fetchone()[0]
+            if allowed:
+                return True
+            say("This user may not create databases; use another one (for example 'postgres').")
+        except psycopg.OperationalError as e:
+            message = short_error(e)
+            say("Could not sign in: %s" % message)
+            missing_role = 'role "%s" does not exist' % settings["DB_USER"] in str(e)
+            if PLATFORM == "linux" and missing_role and settings["DB_USER"] == os_user():
+                if create_linux_role(os_user()):
+                    continue
+    return False
+
+
 def run_wizard(settings_path, current=None, reset=False):
     """Interactive first-run setup. Returns the saved settings, or None."""
     current = current or {}
@@ -298,7 +462,7 @@ def run_wizard(settings_path, current=None, reset=False):
     print("=" * 78)
     print("  GoStartup - first-time setup")
     print("=" * 78)
-    say("GoStartup keeps its data in a PostgreSQL database on this PC.")
+    say("GoStartup keeps its data in a PostgreSQL database on this computer.")
     say("This setup finds (or, with your permission, installs) PostgreSQL, creates the")
     say("'gostartup' database with the team's sample data, and saves the settings in")
     say(settings_path)
@@ -307,28 +471,16 @@ def run_wizard(settings_path, current=None, reset=False):
     server = find_server()
     if not server:
         return None
-    host, port, new_password = server
+    host, port, new_user, new_password = server
     settings = {"DB_HOST": host, "DB_PORT": str(port), "DB_NAME": current.get("DB_NAME", DB_NAME),
                 "SECRET_KEY": current.get("SECRET_KEY") or secrets.token_hex(32)}
 
-    if new_password:
-        settings["DB_USER"], settings["DB_PASSWORD"] = "postgres", new_password
+    if new_user is not None:
+        settings["DB_USER"], settings["DB_PASSWORD"] = new_user, new_password
     else:
-        say("PostgreSQL answers on %s:%d." % (host, port))
-        for attempt in range(3):
-            settings["DB_USER"] = ask("PostgreSQL user name", current.get("DB_USER") or "postgres")
-            settings["DB_PASSWORD"] = getpass.getpass("  Password for '%s': " % settings["DB_USER"])
-            try:
-                with psycopg.connect(**connect_kwargs(settings, "postgres")) as conn:
-                    allowed = conn.execute("SELECT rolcreatedb OR rolsuper FROM pg_roles "
-                                           "WHERE rolname = current_user").fetchone()[0]
-                if not allowed:
-                    say("This user may not create databases; use 'postgres' instead.")
-                    continue
-                break
-            except psycopg.OperationalError as e:
-                say("Could not sign in: %s" % short_error(e))
-        else:
+        where = "the local socket %s" % host if host.startswith("/") else "%s:%d" % (host, port)
+        say("PostgreSQL answers on %s." % where)
+        if not sign_in(settings, current):
             say("Setup stopped: no working PostgreSQL user and password.")
             return None
 

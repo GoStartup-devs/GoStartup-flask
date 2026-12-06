@@ -1,0 +1,107 @@
+# CSC 3326 Database Systems, Fall 2026 - Team 11
+#
+# Builds and tests the GoStartup desktop app on Windows, Linux and macOS
+# (Apple Silicon and Intel), because PyInstaller only builds for the system it
+# runs on. Each job, on a clean machine with a fresh PostgreSQL:
+#   1. runs the one-step setup (setup.ps1 / setup.sh) and the 7 test suites,
+#   2. builds the app and smoke-tests the built package (tests/smoke_desktop.py),
+#   3. uploads it as a build artifact, and attaches it to the release when the
+#      workflow was started by publishing a release.
+# Start it by hand from the Actions tab ("Run workflow"), or publish a release.
+
+name: Build desktop apps
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write   # needed only to attach the files to a release
+
+jobs:
+  build:
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, label: Windows }
+          - { os: ubuntu-22.04, label: Linux-x64 }        # older glibc: runs on more distributions
+          - { os: macos-latest, label: macOS-AppleSilicon }
+          - { os: macos-15-intel, label: macOS-Intel }
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PYTHONIOENCODING: utf-8
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Start PostgreSQL
+        uses: ikalnytskyi/action-setup-postgres@v6
+        with:
+          username: postgres
+          password: postgres
+          database: postgres
+          port: 5432
+
+      - name: One-step setup (Windows, setup.ps1)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .\setup.ps1 -PgUser postgres -Force
+
+      - name: One-step setup (macOS / Linux, setup.sh)
+        if: runner.os != 'Windows'
+        run: ./setup.sh --pg-host localhost --pg-user postgres --force
+
+      - name: Test suites
+        shell: bash
+        run: |
+          if [ -x .venv/bin/python ]; then PY=.venv/bin/python; else PY=.venv/Scripts/python.exe; fi
+          "$PY" tests/run_all.py
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .\build_exe.ps1
+
+      - name: Build (macOS / Linux)
+        if: runner.os != 'Windows'
+        run: ./build_app.sh
+
+      - name: Smoke test the built app
+        shell: bash
+        run: |
+          if [ -x .venv/bin/python ]; then PY=.venv/bin/python; else PY=.venv/Scripts/python.exe; fi
+          if [ "$RUNNER_OS" = "Windows" ]; then APP=dist/GoStartup.exe; else APP=dist/GoStartup; fi
+          "$PY" tests/smoke_desktop.py "$APP"
+
+      - name: Collect the files to share
+        shell: bash
+        run: |
+          mkdir -p out
+          if [ "$RUNNER_OS" = "Windows" ]; then cp dist/GoStartup.exe out/GoStartup.exe
+          else cp dist/GoStartup-*.zip dist/GoStartup-*.tar.gz out/ 2>/dev/null || true; fi
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GoStartup-${{ matrix.label }}
+          path: out/*
+          if-no-files-found: error
+
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" out/* --clobber
